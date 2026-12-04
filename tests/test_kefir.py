@@ -69,6 +69,9 @@ class PolicyTests(unittest.TestCase):
 
 class CLITests(unittest.TestCase):
     def setUp(self):
+        detection = patch('kefir.cli.inspect', return_value={**environment(), 'tunnel_candidates':['awg0']})
+        detection.start()
+        self.addCleanup(detection.stop)
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / "config.json"
@@ -87,7 +90,7 @@ class CLITests(unittest.TestCase):
         self.assertEqual(config.read(self.path)["sites"], ["192.0.2.1/32", "example.com"])
         self.assertEqual(self.run_cli("remove", "EXAMPLE.COM")[0], 0)
         self.assertEqual(config.read(self.path)["sites"], ["192.0.2.1/32"])
-        self.assertIn("no live network management", self.run_cli("status")[1])
+        self.assertIn("Configuration view only", self.run_cli("status")[1])
 
     def test_invalid_batch_does_not_partially_write(self):
         config.write(self.path, policy())

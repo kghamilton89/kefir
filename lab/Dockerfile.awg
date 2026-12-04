@@ -1,0 +1,10 @@
+FROM golang:1.25-bookworm AS builder
+RUN git clone https://github.com/amnezia-vpn/amneziawg-go.git /src/go && \
+    cd /src/go && git checkout 08fe3d33bbb116be09a6183d02609311b8b0c9e8 && \
+    CGO_ENABLED=0 go build -o /out/amneziawg-go .
+RUN git clone https://github.com/amnezia-vpn/amneziawg-tools.git /src/tools && \
+    cd /src/tools && git checkout ee0f0a9aa34ff0a0da4b3433b9512781cfe02843 && \
+    make -C src && cp src/wg /out/awg
+FROM kefir-lab
+COPY --from=builder /out/ /usr/local/bin/
+ENV KEFIR_LAB_PROTOCOL=awg

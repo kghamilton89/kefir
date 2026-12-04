@@ -64,6 +64,9 @@ class CatalogTests(unittest.TestCase):
 
 class PresetCLITests(unittest.TestCase):
     def setUp(self):
+        detection = patch('kefir.cli.inspect', return_value=dict(system='Linux', interfaces=['awg0'], tunnel_candidates=['awg0'], tools={}))
+        detection.start()
+        self.addCleanup(detection.stop)
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / "policy.json"

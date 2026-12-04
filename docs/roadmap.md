@@ -1,5 +1,17 @@
 # Implementation roadmap
 
+## Current checkpoint (0.1.0a3.dev0)
+
+Experimental foreground Linux routing, macOS IPv4 direct exceptions, and a
+hostname-aware macOS browser proxy are implemented. The unified Mac setup,
+configuration editing, runtime observations, and agent JSON commands are available.
+See the backend documents for exact limits and test evidence. The milestones below
+remain the broader roadmap, not a claim that every item has been completed.
+
+Next: background lifecycle/startup, verified reconnect identity, Homebrew tap and
+versioned release artifacts, upgrade/uninstall checks, and remaining IPv6 work.
+No launchd service, automatic startup, or Homebrew formula is implemented yet.
+
 ## Milestone 1: configuration prototype (implemented)
 
 - Guided role selection and yes/no policy questions.

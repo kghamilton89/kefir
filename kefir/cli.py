@@ -2,6 +2,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import platform
 from . import __version__
 from . import config
 from . import presets
@@ -21,6 +22,9 @@ def yes(question, default=True):
 
 def setup(path, country=None):
     env = inspect()
+    if env['system'] == 'Darwin':
+        from .experience import setup_mac
+        return setup_mac(path, env, country)
     print(f"Kefir {__version__} — configuration preview\nDetected: {env['system']}")
     print("This alpha saves your choices. It does not change routing, DNS, or firewall rules.")
     if path.exists() and not yes("Replace setup choices? Your site list will be kept.", False):
@@ -104,7 +108,7 @@ def manage_preset(args):
         proposed = presets.detach(data, args.country)
     before, after = set(presets.effective_sites(data)), set(presets.effective_sites(proposed))
     print(f"Effective list: +{len(after - before)} / -{len(before - after)} domains; {len(after)} total destinations.")
-    print("Manual entries and saved preset exclusions are preserved. Network settings stay unchanged.")
+    print("Manual entries and saved preset exclusions are preserved. A running backend may read the saved change.")
     if getattr(args, "yes", False) or yes("Save this preset change?", False):
         config.write(args.config, proposed)
         print("Saved. Use kefir list or kefir plan to review the effective list.")
@@ -150,15 +154,44 @@ def menu():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Kefir: guided Amnezia routing configuration (preview alpha)")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "mac":
+        from .macos import main as mac_main
+        return mac_main(argv[1:])
+    if argv and argv[0] == "browser":
+        from .browser import main as browser_main
+        return browser_main(argv[1:])
+    parser = argparse.ArgumentParser(description="Kefir: guided routing for AmneziaWG/WireGuard users (experimental)")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--config", type=Path, default=config.default_path())
     subs = parser.add_subparsers(dest="command")
+    subs.add_parser("mac", help="Experimental macOS direct-exception companion; run kefir mac --help")
+    subs.add_parser("browser", help="Experimental hostname-aware browser proxy; run kefir browser --help")
     subs.add_parser("setup").add_argument("--preset", metavar="COUNTRY", help="Preview a country preset during setup")
-    for name in ("list", "status", "doctor", "plan", "apply"):
-        subs.add_parser(name)
+    for name in ("list", "status", "doctor", "plan", "apply", "start"):
+        sub = subs.add_parser(name)
+        if name in ('list', 'status', 'doctor'):
+            sub.add_argument('--json', action='store_true', help='Machine-readable output')
+    why = subs.add_parser('explain', help='Explain a hostname/IP policy without claiming actual traffic measurement')
+    why.add_argument('target')
+    why.add_argument('--json', action='store_true')
+    live = subs.add_parser("run", help="Run the experimental Linux backend in the foreground")
+    live.add_argument("--experimental", action="store_true", help="Acknowledge the backend is experimental")
+    live.add_argument("--managed-tunnel", action="store_true", help="Confirm this standalone tunnel uses Table=off and Kefir may manage its routes")
+    live.add_argument("--runtime-dir", type=Path, default=Path("/run/kefir"))
+    live.add_argument("--dns-direct", default="9.9.9.9")
+    live.add_argument("--dns-vpn", default="1.1.1.1")
+    live.add_argument("--probe", default="1.1.1.1", help="IPv4 address that responds to ICMP through the tunnel")
+    live.add_argument("--probe6", help="IPv6 ICMP target; without it, protected IPv6 follows the disconnect policy")
+    live.add_argument("--interval", type=float, default=5)
+    live.add_argument("--lan", action="append", default=[], help="Explicit LAN interface (gateway mode only); repeat for multiple LANs")
+    live.add_argument("--bypass", action="append", default=[], help="Preserve a direct management IP/CIDR; repeat as needed")
+    recovery = subs.add_parser("recover", help="Restore networking after an interrupted experimental run")
+    recovery.add_argument("--runtime-dir", type=Path, default=Path("/run/kefir"))
     for name in ("add", "remove"):
-        subs.add_parser(name).add_argument("targets", nargs="+")
+        sub = subs.add_parser(name)
+        sub.add_argument("targets", nargs="+")
+        sub.add_argument('--json', action='store_true')
     preset_parser = subs.add_parser("preset", help="Review and manage country starter lists")
     actions = preset_parser.add_subparsers(dest="action")
     actions.add_parser("list")
@@ -184,25 +217,66 @@ def main(argv=None):
         elif args.command == "preset":
             manage_preset(args)
         elif args.command == "doctor":
-            print(json.dumps(inspect(), indent=2))
+            result = inspect()
+            if args.config.exists():
+                from .experience import status
+                result['configured_runtime'] = status(args.config)
+            print(json.dumps(result, indent=2))
+        elif args.command == 'start':
+            from .experience import start
+            return start(args.config)
+        elif args.command == 'explain':
+            from .experience import explain
+            result = explain(args.config, args.target)
+            if args.json:
+                print(json.dumps(result, indent=2))
+            else:
+                print(f"{result['target']}: configured for {result['configured_path']}; matching rules: {', '.join(result['matched_rules']) or 'default policy'}\nRuntime: {result['runtime']}\n{result['note']}")
         elif args.command == "apply":
             raise ValueError("Live apply is not available in this alpha. Run kefir plan to review saved intent.")
+        elif args.command in ("run", "recover"):
+            if platform.system() != "Linux":
+                raise ValueError("The experimental networking backend requires Linux; this device is " + platform.system())
+            from .linux import Options, run, recover
+            if args.command == "recover":
+                recover(args.runtime_dir)
+                print("Owned networking resources removed; tunnel mark restored where unchanged.")
+            else:
+                if not args.experimental or not args.managed_tunnel:
+                    raise ValueError("run requires --experimental --managed-tunnel and a standalone Table=off tunnel. Read docs/linux-backend.md first.")
+                run(config.read(args.config), args.runtime_dir,
+                    Options(dns_direct=args.dns_direct, dns_vpn=args.dns_vpn, probe=args.probe,
+                            probe6=args.probe6, interval=args.interval, lan=tuple(args.lan), bypass=tuple(args.bypass)))
         else:
             data = config.read(args.config)
             if args.command in ("add", "remove"):
                 targets = {config.target(x) for x in args.targets}
-                data = edit_sites(data, targets, args.command == "add")
-                config.write(args.config, data)
-                print(f"Saved {len(presets.effective_sites(data))} effective destination(s). Routing has not been applied.")
+                with config.edit_lock(args.config):
+                    data = edit_sites(config.read(args.config), targets, args.command == "add")
+                    config.write(args.config, data)
+                backend = data.get('backend', 'unselected')
+                effect = ('New proxied connections read the updated list; existing connections keep their path.' if backend == 'mac-browser'
+                          else 'A running Mac companion reads edits on its next cycle (normally within five seconds).' if backend == 'mac-routes'
+                          else 'Saved only; live application is not confirmed.')
+                result = dict(schema=1, saved=True, destinations=len(presets.effective_sites(data)), backend=backend,
+                              effect=effect, active_application_verified=False)
+                print(json.dumps(result, indent=2) if getattr(args,'json',False) else f"Saved {result['destinations']} effective destination(s). {effect}")
             elif args.command == "list":
-                print("\n".join(presets.effective_sites(data)) or "No destinations yet. Use kefir add example.com.")
+                entries = presets.effective_sites(data)
+                print(json.dumps(dict(schema=1, sites=entries), indent=2) if getattr(args,'json',False) else "\n".join(entries) or "No destinations yet. Use kefir add example.com.")
             elif args.command == "status":
-                print(f"Mode: {data['mode']}\nPolicy: {data['routing']}\nDestinations: {len(presets.effective_sites(data))}\nCountry presets: {', '.join(data.get('presets', {})) or 'none'}\nState: saved only; no live network management")
+                from .experience import status
+                result = status(args.config)
+                print(json.dumps(result, indent=2) if getattr(args,'json',False) else
+                      f"Backend: {result['backend']}\nState: {result['state']}\nPolicy: {result['routing']}\nDestinations: {result['destination_count']}\n{result['message']}\nAutomatic startup: not installed. Connectivity has not been verified by this status check.")
             elif args.command == "plan":
                 print(json.dumps(build(data, inspect()), indent=2))
         return 0
-    except (ValueError, OSError) as exc:
-        print(f"kefir: {exc}", file=sys.stderr)
+    except (ValueError, OSError, RuntimeError) as exc:
+        if getattr(args, 'json', False):
+            print(json.dumps(dict(schema=1, error=str(exc))), file=sys.stderr)
+        else:
+            print(f"kefir: {exc}", file=sys.stderr)
         return 1
     except (EOFError, KeyboardInterrupt):
         print("\nCancelled; no pending setup changes saved.", file=sys.stderr)

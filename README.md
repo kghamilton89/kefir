@@ -3,11 +3,31 @@
 Guided routing configuration for Amnezia users. Answer plain-language questions,
 then manage your destination list with `kefir add` and `kefir remove`.
 
-**Status: early configuration prototype, not a working VPN routing manager yet.**
-The wizard, persistent lists, country presets, capability detection, and policy preview work.
-This release does **not** change DNS, routes, firewall rules, NAT, or startup services.
-`kefir apply` deliberately exits with an error. Saved disconnect settings provide
-no protection until a live backend is implemented and enabled.
+**Status: experimental development build.** The wizard, lists, presets, and policy
+preview work. Opt-in foreground backends are under development for
+[standalone Linux tunnels](docs/linux-backend.md) and
+[macOS IPv4 direct exceptions](docs/macos-integration.md). An optional
+[hostname-aware browser mode](docs/browser-mode.md) uses a separate Chrome profile
+for subdomain rules without system route changes. Normal `kefir apply`
+still refuses; configuration commands alone do not change networking.
+There is no automatic installation or startup service. Mac kill-switch and IPv6
+management are not implemented. Read the backend limits before running one.
+
+See the [unified setup and agent CLI](docs/cli-workflow.md) for the current Mac
+workflow and the remaining background-service work.
+
+## VPN compatibility
+
+Kefir is not inherently Amnezia-only, but compatibility is backend-specific:
+
+- Linux: experimental standalone WireGuard and AmneziaWG interfaces; both have
+  isolated packet-path tests. Automatic coexistence with desktop VPN managers is
+  not supported.
+- macOS: the routing and browser adapters use operating-system interfaces rather
+  than the Amnezia protocol. Live checks have used AmneziaWG 3.1.4. Other VPN apps
+  are unverified and may conflict through their routes or kill switches.
+- The native AmneziaWG app and the separate AmneziaVPN app are different targets.
+  Testing one does not establish support for the other, or for arbitrary VPNs.
 
 ## Try it
 
@@ -65,7 +85,7 @@ blocking or restore internet access during a shutdown.
 
 Enabled lists are saved as snapshots. Manual entries and personal list exclusions
 survive preset changes. See [preset documentation and sources](docs/presets.md)
-for exact behavior and coverage limits. Live routing remains unimplemented.
+for exact behavior and coverage limits. Presets do not automatically activate either experimental backend.
 
 ## Intended deployment roles
 
@@ -75,7 +95,7 @@ for exact behavior and coverage limits. Live routing remains unimplemented.
 | Gateway | Traffic from devices behind a router/Linux gateway | Wizard, lists, policy preview |
 | Server | Forwarding/NAT around a VPN exit server | Saved intent only |
 
-Linux is the first planned live target. The prototype itself also runs on macOS
+Linux is the first experimental live target. The prototype itself also runs on macOS
 and Windows. Detection reports capabilities, not compatibility. A `tun`/`wg`/`awg`
 interface name is only a hint; it does not prove Amnezia owns the tunnel. Enabling
 IP forwarding does not prove the machine is a router. The wizard asks for its role.
@@ -91,8 +111,8 @@ python3 -m unittest discover -s tests -v
 ```
 
 No runtime dependencies. The code currently uses only Python's standard library.
-See [the implementation roadmap](docs/roadmap.md) for the boundary between this
-prototype and a usable networking release.
+See the backend documents above for current implementation and test limits;
+[the roadmap](docs/roadmap.md) describes the broader intended scope.
 
 Inspired by the approachable command-line experience of
 [KVAS](https://github.com/qzeleza/kvas). This is an independent project; no affiliation

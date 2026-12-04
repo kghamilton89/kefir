@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from contextlib import contextmanager
 
 MODES = ("device", "gateway", "server")
 
@@ -51,6 +52,24 @@ def validate(data):
         raise ValueError("sites must be a list of domains or IP/CIDRs")
     data = dict(data)
     data["sites"] = sorted(set(target(x) for x in sites))
+    if 'backend' in data:
+        if data['backend'] not in ('mac-browser', 'mac-routes'):
+            raise ValueError('Unknown configured backend')
+        if data['mode'] != 'device' or data['autostart']:
+            raise ValueError('Configured Mac modes require device mode and no autostart')
+        physical = data.get('physical_interface')
+        if not re.fullmatch(r'utun[0-9]+', interface) or not isinstance(physical, str) or not re.fullmatch(r'en[0-9]+', physical):
+            raise ValueError('Configured Mac mode requires verified tunnel and physical interfaces')
+        if data['backend'] == 'mac-browser' and data['on_disconnect'] != 'block':
+            raise ValueError('Browser mode does not allow protected proxy sockets to fall back to direct')
+        if data['backend'] == 'mac-routes':
+            if data['routing'] != 'listed-direct' or data['subdomains'] or data['on_disconnect'] != 'direct':
+                raise ValueError('Mac device mode requires direct exceptions, no subdomain expansion, and no kill switch')
+            for item in data['sites']:
+                if '/' in item:
+                    network = ipaddress.ip_network(item)
+                    if network.version != 4 or network.prefixlen != 32 or not network.network_address.is_global:
+                        raise ValueError('Mac device exceptions accept only public IPv4 hosts or explicit hostnames')
     presets = data.get("presets", {})
     if not isinstance(presets, dict):
         raise ValueError("presets must be an object")
@@ -102,3 +121,16 @@ def write(path, data):
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
+
+
+@contextmanager
+def edit_lock(path):
+    """Serialize CLI read-modify-write operations by agents and terminals."""
+    import fcntl
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(str(path) + '.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
