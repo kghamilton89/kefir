@@ -8,8 +8,16 @@ import select
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from kefir.linux import Engine, Options, command, TABLE, PRIORITY, MARK, recover
+from kefir.linux import Engine, Options, command as system_command, TABLE, PRIORITY, MARK, recover
 from kefir.config import write
+
+def command(args, **kwargs):
+    # dig belongs to the test harness, not the privileged application's allowlist.
+    if args[0] == 'dig':
+        return subprocess.run(['/usr/bin/dig', *args[1:]], capture_output=True, text=True,
+                              timeout=10, check=kwargs.get('check', True))
+    return system_command(args, **kwargs)
+
 
 SERVER = os.environ["KEFIR_LAB_SERVER"]
 LAN = os.environ["KEFIR_LAB_LAN"]

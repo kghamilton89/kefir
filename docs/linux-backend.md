@@ -4,6 +4,8 @@ Linux mode routes a computer or gateway through a standalone WireGuard or
 AmneziaWG tunnel. It is an advanced, experimental foreground mode—not the Mac
 background-helper workflow.
 
+For several outbound VPN connections, use [named tunnels and destination rules](linux-multi-tunnel.md).
+
 ## Before you start
 
 You need:

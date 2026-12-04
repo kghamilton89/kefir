@@ -113,6 +113,13 @@ def validate(data):
         data["presets"] = normalized
     if "preset_exclusions" in data:
         data["preset_exclusions"] = sorted(set(target(x) for x in exclusions))
+    if 'tunnels' in data:
+        if data.get('backend'):
+            raise ValueError('Named tunnels are supported only by the Linux runner')
+        from .tunnels import validate as validate_tunnels
+        data = validate_tunnels(data)
+    elif data.get('routes'):
+        raise ValueError('Named destination routes require configured tunnels')
     return data
 
 

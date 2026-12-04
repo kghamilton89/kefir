@@ -22,7 +22,8 @@ kefir remove example.com
 | Keep most browsing on the VPN, with direct exceptions | macOS browser mode |
 | Send only selected websites through the VPN | macOS browser mode, with “listed sites through VPN” selected during setup |
 | Let selected destinations bypass the VPN across your Mac’s apps | macOS device mode |
-| Route a Linux computer or gateway with a standalone WireGuard/AmneziaWG tunnel | Advanced Linux mode |
+| Route a Linux computer or gateway with standalone WireGuard/AmneziaWG tunnels | Advanced Linux mode |
+| Send different destinations through different Linux VPN exits | [Named tunnels](docs/linux-multi-tunnel.md) |
 
 **Browser mode** opens a separate Chrome profile and supports subdomains. Your
 normal browser windows are unchanged. **Device mode** runs a background helper

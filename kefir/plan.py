@@ -6,6 +6,12 @@ from .presets import effective_sites
 
 def build(data, environment):
     data = validate(data)
+    if 'tunnels' in data:
+        return dict(schema=1, mode=data['mode'], default_path='direct', tunnels=data['tunnels'],
+                    routes=data['routes'], active=False,
+                    requirements=['Linux root access; standalone WireGuard/AmneziaWG interfaces with Table=off',
+                                  'Explicit run --experimental --managed-tunnel; restart after edits'],
+                    note='Saved plan only. Shared DNS addresses assigned to different tunnels are blocked.')
     domains, ipv4, ipv6 = [], [], []
     for site in effective_sites(data):
         try:

@@ -38,3 +38,12 @@ router firmware, or a censored network.
 For real external protocol endpoints and disposable client containers, see
 [the remote VPN lab](remote-vpn-lab.md). Its transport checks do not replace
 Kefir backend or macOS client acceptance.
+
+## Multiple outbound tunnels
+
+Add `-e KEFIR_LAB_MULTI=1` to either Docker run command to exercise two outbound
+tunnels simultaneously. The lab uses distinct encrypted interfaces and observed
+packet counters for each exit, plus a direct path. It covers IPv4/IPv6, independent
+disconnect/reconnect, per-tunnel direct fallback, DNS/shared-IP conflicts, gateway
+NAT, partial-apply rollback and crash recovery. No public VPN credentials or
+cloud resources are needed.

@@ -93,6 +93,11 @@ class Options:
 
 
 class Engine:
+    table = TABLE
+    priority = PRIORITY
+    mark = MARK
+    mask = MARK
+
     def __init__(self, policy, directory, options=None):
         self.policy = validate(policy)
         self.interface = valid_interface(policy["interface"])
@@ -135,12 +140,12 @@ class Engine:
             if interface not in links:
                 raise ValueError(f"Interface missing: {interface}")
         for family in (4, 6):
-            result = command(["ip", "-j", f"-{family}", "route", "show", "table", str(TABLE)], check=False)
+            result = command(["ip", "-j", f"-{family}", "route", "show", "table", str(self.table)], check=False)
             if result.returncode and "FIB table does not exist" not in result.stderr:
                 raise RuntimeError(result.stderr.strip())
             routes = [] if result.returncode else json.loads(result.stdout or "[]")
             if routes:
-                raise ValueError(f"Routing table {TABLE} is already in use for IPv{family}")
+                raise ValueError(f"Routing table {self.table} is already in use for IPv{family}")
             for rule in ipjson(f"-{family}", "rule", "show"):
                 if rule.get("priority") not in (0, 32766, 32767):
                     raise ValueError("Existing policy routing detected; automatic coexistence is not supported")
@@ -280,9 +285,15 @@ table inet {NFT} {{
                       f"nftset=/{pattern}/4#inet#{NFT}#dns4,6#inet#{NFT}#dns6"]
         return "\n".join(lines) + "\n"
 
+    def resources(self):
+        return dict(token=self.token, interface=self.interface, wg=self.wg, original_mark=self.original_mark)
+
+    @property
+    def fail_closed(self):
+        return self.policy['on_disconnect'] == 'block'
+
     def journal(self):
-        data = dict(token=self.token, interface=self.interface, wg=self.wg,
-                    original_mark=self.original_mark, pid=os.getpid(),
+        data = dict(self.resources(), pid=os.getpid(),
                     start=Path(f"/proc/{os.getpid()}/stat").read_text().split()[21],
                     directory=str(self.directory), dns_pid=self.dns.pid if self.dns else None)
         path = self.directory / "journal.json"
@@ -297,15 +308,34 @@ table inet {NFT} {{
         address = self.options.probe if family == 4 else self.options.probe6
         if not address:
             return False
-        return command(["ping", f"-{family}", "-n", "-c", "1", "-W", "1", "-m", str(MARK), "-I", self.interface,
+        return command(["ping", f"-{family}", "-n", "-c", "1", "-W", "1", "-m", str(self.mark), "-I", self.interface,
                         address], check=False).returncode == 0
 
     def route(self, family, connected):
         base = ["ip", f"-{family}", "route"]
         if connected:
-            command(base + ["replace", "default", "dev", self.interface, "table", str(TABLE), "metric", "10", "proto", str(PROTO)])
+            command(base + ["replace", "default", "dev", self.interface, "table", str(self.table), "metric", "10", "proto", str(PROTO)])
         else:
-            command(base + ["del", "default", "dev", self.interface, "table", str(TABLE), "metric", "10", "proto", str(PROTO)], check=False)
+            command(base + ["del", "default", "dev", self.interface, "table", str(self.table), "metric", "10", "proto", str(PROTO)], check=False)
+
+    def install_routes(self):
+        if self.wg:
+            command([self.wg, "set", self.interface, "fwmark", str(self.original_mark | BYPASS)])
+        # Rules and routes first; nftables atomically enables marking + guard.
+        for family in (4, 6):
+            if self.policy["on_disconnect"] == "block":
+                command(["ip", f"-{family}", "route", "add", "blackhole", "default", "table", str(self.table), "metric", "32767", "proto", str(PROTO)])
+            command(["ip", f"-{family}", "rule", "add", "pref", str(self.priority), "fwmark", f"{self.mark}/{self.mask}", "lookup", str(self.table), "protocol", str(PROTO)])
+            if family in self.address_families:
+                self.route(family, True)
+
+    def check_initial(self):
+        for family, address in ((4, self.options.probe), (6, self.options.probe6)):
+            if address:
+                if family not in self.address_families or not self.probe(family):
+                    raise RuntimeError(f"IPv{family} tunnel connectivity check failed; rolling back")
+            else:
+                self.route(family, False)
 
     def start(self):
         if os.uname().sysname != "Linux" or os.geteuid() != 0:
@@ -327,15 +357,7 @@ table inet {NFT} {{
             dns_path = self.directory / "dnsmasq.conf"
             dns_path.write_text(self.dns_config())
             command(["dnsmasq", "--test", f"--conf-file={dns_path}"])
-            if self.wg:
-                command([self.wg, "set", self.interface, "fwmark", str(self.original_mark | BYPASS)])
-            # Rules and routes first; nftables atomically enables marking + guard.
-            for family in (4, 6):
-                if self.policy["on_disconnect"] == "block":
-                    command(["ip", f"-{family}", "route", "add", "blackhole", "default", "table", str(TABLE), "metric", "32767", "proto", str(PROTO)])
-                command(["ip", f"-{family}", "rule", "add", "pref", str(PRIORITY), "fwmark", f"{MARK}/{MARK}", "lookup", str(TABLE), "protocol", str(PROTO)])
-                if family in self.address_families:
-                    self.route(family, True)
+            self.install_routes()
             command(["nft", "-f", "-"], text=script)
             self.active = True
             self.dns_log = (self.directory / "dnsmasq.log").open("a")
@@ -345,12 +367,7 @@ table inet {NFT} {{
             time.sleep(0.2)
             if self.dns.poll() is not None:
                 raise RuntimeError("DNS helper failed to start; see dnsmasq.log")
-            for family, address in ((4, self.options.probe), (6, self.options.probe6)):
-                if address:
-                    if family not in self.address_families or not self.probe(family):
-                        raise RuntimeError(f"IPv{family} tunnel connectivity check failed; rolling back")
-                else:
-                    self.route(family, False)
+            self.check_initial()
             print("Kefir experimental routing active; only explicitly probed address families are enabled.", flush=True)
         except BaseException:
             self.stop()
@@ -390,7 +407,7 @@ table inet {NFT} {{
                 self.dns.wait()
         if self.dns_log:
             self.dns_log.close()
-        cleanup(dict(token=self.token, interface=self.interface, wg=self.wg, original_mark=self.original_mark))
+        cleanup(self.resources())
         (self.directory / "journal.json").unlink(missing_ok=True)
         self.active = False
         if self.lock is not None:
@@ -398,7 +415,7 @@ table inet {NFT} {{
             self.lock = None
 
 
-def cleanup(state):
+def validate_cleanup(state):
     valid_interface(state['interface'])
     if state.get('wg') not in (None, 'wg', 'awg'):
         raise ValueError('Invalid tunnel tool in recovery journal')
@@ -406,6 +423,17 @@ def cleanup(state):
         raise ValueError('Invalid ownership token in recovery journal')
     if state.get('original_mark') is not None and (type(state['original_mark']) is not int or not 0 <= state['original_mark'] <= 0xffffffff):
         raise ValueError('Invalid original mark in recovery journal')
+
+
+def cleanup(state, *, slot=None):
+    if 'tunnels' in state:
+        from .linux_multi import cleanup_multi
+        return cleanup_multi(state)
+    validate_cleanup(state)
+    if slot is not None and (type(slot) is not int or not 0 <= slot < 8):
+        raise ValueError('Invalid recovery slot')
+    table_id, priority = TABLE+(slot or 0), PRIORITY+(slot or 0)
+    mark, mask = MARK | ((slot or 0) << 16), MARK if slot is None else MARK | 0x00ff0000
     table = command(["nft", "-j", "list", "table", "inet", NFT], check=False)
     if table.returncode == 0:
         objects = json.loads(table.stdout)["nftables"]
@@ -414,11 +442,11 @@ def cleanup(state):
             raise ValueError("Kefir table ownership changed; refusing cleanup")
         command(["nft", "delete", "table", "inet", NFT])
     for family in (4, 6):
-        command(["ip", f"-{family}", "rule", "del", "pref", str(PRIORITY), "fwmark", f"{MARK}/{MARK}",
-                 "lookup", str(TABLE), "protocol", str(PROTO)], check=False)
-        command(["ip", f"-{family}", "route", "del", "default", "dev", state["interface"], "table", str(TABLE),
+        command(["ip", f"-{family}", "rule", "del", "pref", str(priority), "fwmark", f"{mark}/{mask}",
+                 "lookup", str(table_id), "protocol", str(PROTO)], check=False)
+        command(["ip", f"-{family}", "route", "del", "default", "dev", state["interface"], "table", str(table_id),
                  "metric", "10", "proto", str(PROTO)], check=False)
-        command(["ip", f"-{family}", "route", "del", "blackhole", "default", "table", str(TABLE),
+        command(["ip", f"-{family}", "route", "del", "blackhole", "default", "table", str(table_id),
                  "metric", "32767", "proto", str(PROTO)], check=False)
     if state.get("wg"):
         current = command([state["wg"], "show", state["interface"], "fwmark"], check=False)
@@ -462,7 +490,11 @@ def recover(directory):
 
 
 def run(policy, directory, options):
-    engine = Engine(policy, directory, options)
+    if 'tunnels' in policy:
+        from .linux_multi import MultiEngine
+        engine = MultiEngine(policy, directory, options)
+    else:
+        engine = Engine(policy, directory, options)
     stopping = False
     def stop_signal(signum, frame):
         nonlocal stopping
@@ -478,7 +510,7 @@ def run(policy, directory, options):
                 time.sleep(0.1)
     except BaseException:
         failed = True
-        if engine.active and policy["on_disconnect"] == "block":
+        if engine.active and engine.fail_closed:
             # Preserve guard, journal, and blackhole fallback on runtime faults.
             # Explicit recovery restores prior networking; never silently fail open.
             for family in (4, 6):
@@ -486,7 +518,7 @@ def run(policy, directory, options):
             print("Runtime failure: blocking policy retained. Stop/recover explicitly after inspection.", flush=True)
         raise
     finally:
-        if engine.active and not (failed and policy["on_disconnect"] == "block"):
+        if engine.active and not (failed and engine.fail_closed):
             engine.stop()
         for s, handler in old.items():
             signal.signal(s, handler)

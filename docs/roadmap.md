@@ -10,7 +10,8 @@ The goal is a CLI you configure once, then manage with `kefir add` and
    and independent health/disconnect handling for each tunnel.
 3. Automate CI and release checks, then publish the Homebrew tap.
 
-Multi-tunnel routing is planned for v1; the current Linux backend uses one tunnel.
+The Linux multi-tunnel runner is implemented. Its current scope is documented in
+[the multi-tunnel guide](linux-multi-tunnel.md).
 
 ## Release checks
 

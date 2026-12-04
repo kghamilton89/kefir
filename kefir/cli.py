@@ -22,6 +22,8 @@ def yes(question, default=True):
 
 
 def setup(path, country=None, dual_stack=False):
+    if path.exists() and 'tunnels' in config.read(path):
+        raise ValueError('Use kefir tunnel add/remove to manage named tunnels, or select a new --config for single-tunnel setup')
     env = inspect()
     if env['system'] == 'Darwin':
         from .experience import setup_mac
@@ -139,6 +141,39 @@ def edit_sites(data, targets, adding):
     return data
 
 
+def manage_tunnel(args):
+    from .tunnels import initial
+    if args.action == 'list':
+        data = config.read(args.config)
+        entries = data.get('tunnels', {})
+        print(json.dumps(dict(schema=1, tunnels=entries), indent=2) if args.json else
+              '\n'.join(f"{name}: {spec['interface']}; DNS {spec['dns']}; on disconnect: {spec['on_disconnect']}"
+                        for name, spec in entries.items()) or 'No named tunnels configured.')
+        return
+    with config.edit_lock(args.config):
+        data = config.read(args.config) if args.config.exists() else initial()
+        tunnels = dict(data.get('tunnels', {}))
+        if args.action == 'add':
+            if args.mode:
+                data['mode'] = args.mode
+            tunnels[args.name] = dict(interface=args.interface, dns=args.dns, probe=args.probe,
+                                      probe6=args.probe6, on_disconnect=args.on_disconnect)
+            data['tunnels'] = tunnels
+        else:
+            if args.name not in tunnels:
+                raise ValueError('Unknown tunnel name')
+            if args.name in data.get('routes', {}).values():
+                raise ValueError('Remove this tunnel’s destination rules before removing the tunnel')
+            del tunnels[args.name]
+            if tunnels:
+                data['tunnels'] = tunnels
+            else:
+                data.pop('tunnels', None)
+                data.pop('routes', None)
+        config.write(args.config, data)
+    print('Saved. Restart the Linux runner to apply tunnel changes.')
+
+
 def menu():
     print("Kefir\n1. Set up\n2. Add a site\n3. Remove a site\n4. List sites\n5. Status\n6. Review plan\n7. Diagnose\n8. Country presets\n0. Exit")
     options = {"1": "setup", "2": "add", "3": "remove", "4": "list", "5": "status", "6": "plan", "7": "doctor", "8": "preset"}
@@ -208,7 +243,21 @@ def main(argv=None):
     for name in ("add", "remove"):
         sub = subs.add_parser(name)
         sub.add_argument("targets", nargs="+")
+        sub.add_argument("--via", help="Named Linux outbound tunnel (required for adding multi-tunnel rules)")
         sub.add_argument('--json', action='store_true')
+    tunnels = subs.add_parser('tunnel', help='Manage named Linux outbound tunnels')
+    tunnel_actions = tunnels.add_subparsers(dest='action', required=True)
+    tunnel_actions.add_parser('list').add_argument('--json', action='store_true')
+    tunnel_add = tunnel_actions.add_parser('add')
+    tunnel_add.add_argument('name')
+    tunnel_add.add_argument('--interface', required=True)
+    tunnel_add.add_argument('--mode', choices=('device','gateway'), help='Manage this machine or forwarded LAN traffic')
+    tunnel_add.add_argument('--dns', required=True)
+    tunnel_add.add_argument('--probe', default='1.1.1.1')
+    tunnel_add.add_argument('--probe6')
+    tunnel_add.add_argument('--on-disconnect', choices=('block','direct'), default='block')
+    tunnel_remove = tunnel_actions.add_parser('remove')
+    tunnel_remove.add_argument('name')
     preset_parser = subs.add_parser("preset", help="Review and manage country starter lists")
     actions = preset_parser.add_subparsers(dest="action")
     actions.add_parser("list")
@@ -231,6 +280,8 @@ def main(argv=None):
             return 0
         if args.command == "setup":
             setup(args.config, getattr(args, "preset", None), args.dual_stack)
+        elif args.command == "tunnel":
+            manage_tunnel(args)
         elif args.command == "preset":
             manage_preset(args)
         elif args.command == "doctor":
@@ -302,16 +353,38 @@ def main(argv=None):
             if args.command in ("add", "remove"):
                 targets = {config.target(x) for x in args.targets}
                 with config.edit_lock(args.config):
-                    data = edit_sites(config.read(args.config), targets, args.command == "add")
+                    data = config.read(args.config)
+                    if 'tunnels' in data:
+                        via = getattr(args, 'via', None)
+                        if args.command == 'add' and via not in data['tunnels']:
+                            raise ValueError('Use --via NAME to choose a configured tunnel')
+                        if via is not None and via not in data['tunnels']:
+                            raise ValueError('Unknown tunnel name')
+                        routes = dict(data.get('routes', {}))
+                        for entry in targets:
+                            if args.command == 'add':
+                                routes[entry] = via
+                            elif via is None or routes.get(entry) == via:
+                                routes.pop(entry, None)
+                        data['routes'] = routes
+                    else:
+                        if getattr(args, 'via', None):
+                            raise ValueError('Configure a named tunnel with kefir tunnel add first')
+                        data = edit_sites(data, targets, args.command == "add")
                     config.write(args.config, data)
                 backend = data.get('backend', 'unselected')
                 effect = ('New proxied connections read the updated list; existing connections keep their path.' if backend == 'mac-browser'
                           else 'A running Mac companion reads edits on its next cycle (normally within five seconds).' if backend == 'mac-routes'
                           else 'Saved only; live application is not confirmed.')
-                result = dict(schema=1, saved=True, destinations=len(presets.effective_sites(data)), backend=backend,
+                result = dict(schema=1, saved=True, destinations=len(data['routes'] if 'tunnels' in data else presets.effective_sites(data)), backend=backend,
                               effect=effect, active_application_verified=False)
                 print(json.dumps(result, indent=2) if getattr(args,'json',False) else f"Saved {result['destinations']} effective destination(s). {effect}")
             elif args.command == "list":
+                if 'tunnels' in data:
+                    routes = data.get('routes', {})
+                    print(json.dumps(dict(schema=1, routes=routes), indent=2) if getattr(args, 'json', False)
+                          else '\n'.join(f'{entry} → {via}' for entry, via in routes.items()) or 'No destination rules yet.')
+                    return 0
                 entries = presets.effective_sites(data)
                 print(json.dumps(dict(schema=1, sites=entries), indent=2) if getattr(args,'json',False) else "\n".join(entries) or "No destinations yet. Use kefir add example.com.")
             elif args.command == "status":

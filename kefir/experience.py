@@ -66,6 +66,11 @@ def setup_mac(path, env, country=None, dual_stack=False):
 
 def status(path):
     data = config.read(path)
+    if 'tunnels' in data:
+        return dict(schema=1, backend='linux-multi', state='configuration_only', configured=True,
+                    config_path=str(path.resolve()), routing='listed-vpn', destination_count=len(data['routes']),
+                    autostart_installed=False, connectivity_verified=False, tunnels=data['tunnels'],
+                    message='Saved multi-tunnel policy; runtime health is not measured by this command.')
     backend = data.get('backend', 'unselected')
     report = dict(schema=1, backend=backend, config_path=str(path.resolve()),
                   configured=True, state='not_running', routing=data['routing'],
@@ -152,6 +157,22 @@ def explain(path, value):
     except ValueError:
         if '/' in normalized:
             raise
+    if 'tunnels' in data:
+        selected = []
+        for entry, via in data['routes'].items():
+            if '/' in entry:
+                try:
+                    matched = ipaddress.ip_address(host) in ipaddress.ip_network(entry)
+                except ValueError:
+                    matched = False
+            else:
+                matched = host == entry or (data['subdomains'] and host.endswith('.'+entry))
+            if matched:
+                selected.append(entry)
+        via = data['routes'][selected[0]] if selected else None
+        return dict(schema=1, target=host, configured_path=via or 'direct', matched_rules=selected,
+                    backend='linux-multi', runtime='configuration_only', actual_path_verified=False,
+                    note='Saved destination rule only; local/management bypasses and shared-address conflicts are evaluated by the Linux runner.')
     entries = presets.effective_sites(data)
     selected = []
     for entry in entries:
