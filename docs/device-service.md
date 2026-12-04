@@ -57,9 +57,28 @@ Your site list and VPN settings stay intact. If cleanup is incomplete, uninstall
 reports it and keeps the helper available for recovery. Do not delete its files
 to bypass that error.
 
-To change the selected VPN, switch modes, or update the installed helper, uninstall
-it first, update Kefir if needed, then rerun setup. Changing the CLI installation
-alone does not replace an already installed helper.
+To change the selected VPN or switch modes, uninstall the helper first, then
+rerun setup.
+
+## Update the helper
+
+After updating the Kefir package, run as your normal user:
+
+```sh
+kefir upgrade
+```
+
+Kefir checks the replacement runtime before requesting administrator authentication.
+It preserves your list and selected VPN, then replaces the protected helper.
+A running service restarts; a stopped service stays stopped. During replacement,
+Kefir removes its direct exceptions, so traffic follows your ordinary VPN routing.
+
+`kefir status` tells you when the installed helper needs updating. Updating the
+CLI alone does not replace the protected helper.
+
+If replacement fails, Kefir attempts to restore the previous helper. If an upgrade
+is interrupted or recovery cannot finish, run `kefir upgrade` again to recover;
+recovery does not need a download. Keep the retained helper files until it finishes.
 
 ## What to know about website rules
 

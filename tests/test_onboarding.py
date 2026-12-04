@@ -91,3 +91,35 @@ class OnboardingTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 onboarding.device_setup(self.path,Mock(return_value=True))
             control.assert_not_called()
+
+
+    def test_upgrade_download_precedes_administrator_call(self):
+        events = []
+        with patch('kefir.device_upgrade.transaction', return_value=self.path.parent/'absent'), \
+             patch.object(onboarding.service, 'matches', return_value=True), \
+             patch.object(onboarding.service, 'registration', return_value={}), \
+             patch.object(onboarding, 'archive', side_effect=lambda: events.append('prepare') or Path('/tmp/runtime')), \
+             patch.object(onboarding.subprocess, 'run', side_effect=lambda *a, **k: events.append('sudo')):
+            onboarding.upgrade(self.path)
+        self.assertEqual(events, ['prepare', 'sudo'])
+
+    def test_upgrade_recovery_skips_download_even_without_registration(self):
+        with patch('kefir.device_upgrade.transaction', return_value=self.path.parent), \
+             patch.object(onboarding, 'archive') as archive, \
+             patch.object(onboarding.service, 'matches') as matches, \
+             patch.object(onboarding.subprocess, 'run') as run:
+            onboarding.upgrade(self.path)
+        archive.assert_not_called()
+        matches.assert_not_called()
+        self.assertNotIn('--runtime-archive', run.call_args.args[0])
+
+    def test_upgrade_current_copy_neither_downloads_nor_requests_sudo(self):
+        with patch('kefir.device_upgrade.transaction', return_value=self.path.parent/'absent'), \
+             patch.object(onboarding.service, 'matches', return_value=True), \
+             patch.object(onboarding.service, 'registration', return_value={'helper_revision':'same'}), \
+             patch.object(onboarding.service, 'revision', return_value='same'), \
+             patch.object(onboarding, 'archive') as archive, \
+             patch.object(onboarding.subprocess, 'run') as run:
+            onboarding.upgrade(self.path)
+        archive.assert_not_called()
+        run.assert_not_called()

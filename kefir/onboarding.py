@@ -89,3 +89,25 @@ def uninstall(path):
         return browser.stop(path)
     print('No device helper is installed for this configuration. Your saved policy is unchanged.')
     return 0
+
+
+def upgrade(path):
+    from .device_upgrade import transaction
+    if os.geteuid() == 0:
+        raise ValueError('Run kefir upgrade as your normal user; administrator authentication is requested after preparation')
+    pending = transaction().exists()
+    if not pending:
+        if not service.matches(path):
+            raise ValueError('No protected device helper is installed for this configuration. Use kefir setup first.')
+        if service.registration().get('helper_revision') == service.revision():
+            print('The protected helper is already up to date.')
+            return 0
+    # Recovery must work without downloading anything, including offline.
+    runtime = None if pending else archive()
+    command = ['/usr/bin/sudo', sys.executable, '-I', '-m', 'kefir.device_service',
+               'upgrade', '--config', str(path.resolve())]
+    if runtime is not None:
+        command += ['--runtime-archive', str(runtime)]
+    print('Updating the protected helper requires administrator authentication.', flush=True)
+    subprocess.run(command, check=True)
+    return 0

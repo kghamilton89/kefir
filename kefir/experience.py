@@ -77,6 +77,10 @@ def status(path):
     if backend == 'mac-routes':
         from . import device_service
         report['boot_service_installed'] = device_service.matches(path)
+        if report['boot_service_installed']:
+            report['helper_update_available'] = device_service.registration().get('helper_revision') != device_service.revision()
+        from .device_upgrade import transaction
+        report['helper_upgrade_pending'] = transaction().exists()
     if backend == 'unselected':
         report.update(state='configuration_only', message='Configuration view only; choose a supported backend with kefir setup.')
         return report

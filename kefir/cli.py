@@ -173,6 +173,7 @@ def main(argv=None):
     setup_parser = subs.add_parser("setup")
     setup_parser.add_argument("--preset", metavar="COUNTRY", help="Preview a country preset during setup")
     setup_parser.add_argument('--dual-stack', action='store_true', help='Opt into experimental IPv4/IPv6 routing (requires IPv6 on VPN and direct paths)')
+    subs.add_parser('upgrade', help='Update the protected device helper after upgrading the Kefir package')
     subs.add_parser('uninstall', help='Remove the selected background service, preserving your policy and VPN')
     for name in ("list", "status", "doctor", "plan", "apply", "start", "stop", "restart", "open"):
         sub = subs.add_parser(name)
@@ -251,6 +252,9 @@ def main(argv=None):
             if args.action == 'uninstall':
                 return device_service.uninstall(args.config)
             return device_service.install(args.config, args.python, args.runtime_archive)
+        elif args.command == 'upgrade':
+            from .onboarding import upgrade
+            return upgrade(args.config)
         elif args.command == 'uninstall':
             from .onboarding import uninstall
             return uninstall(args.config)
@@ -316,6 +320,11 @@ def main(argv=None):
                 startup = ("Boot startup: " + ('installed' if result.get('boot_service_installed') else 'not installed')
                            if result['backend'] == 'mac-routes' else
                            "Login startup: " + ('enabled' if result['autostart_installed'] else 'disabled'))
+                if not getattr(args, 'json', False):
+                    if result.get('helper_upgrade_pending'):
+                        print('Helper upgrade needs completion: run kefir upgrade.')
+                    elif result.get('helper_update_available'):
+                        print('Helper update available: run kefir upgrade.')
                 print(json.dumps(result, indent=2) if getattr(args,'json',False) else
                       f"Backend: {result['backend']}\nState: {result['state']}\nPolicy: {result['routing']}\nDestinations: {result['destination_count']}\n{result['message']}\n{startup}. Connectivity has not been verified by this status check.")
             elif args.command == "plan":

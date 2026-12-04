@@ -15,9 +15,6 @@ kefir add example.com
 kefir remove example.com
 ```
 
-Kefir is currently an **experimental release installed from source**. Homebrew
-installation is coming; `brew install kefir` is not available yet.
-
 ## Choose how you want to use it
 
 | What you want | Use |
@@ -36,9 +33,30 @@ server, or connect the VPN app for you.
 
 ## Install
 
-You need Git and Python 3.11 or newer. Browser mode also needs Google Chrome.
-macOS device setup currently needs Apple Command Line Tools for its installation
-checks; if they are missing, run `xcode-select --install` first.
+On macOS, add the Kefir tap and install:
+
+```sh
+brew tap KeshaXD/kefir https://codeberg.org/KeshaXD/homebrew-kefir.git
+brew install kefir
+```
+
+Browser mode also needs Google Chrome. Device setup uses Apple Command Line
+Tools for installation checks; if needed, run `xcode-select --install`.
+
+To update:
+
+```sh
+brew update
+brew upgrade kefir
+```
+
+If you use device mode, run `kefir upgrade` afterward to update its protected
+background helper. Your list is preserved. For browser mode, run `kefir restart`.
+
+<details>
+<summary>Install from source (Linux or development)</summary>
+
+You need Git and Python 3.11 or newer.
 
 ```sh
 git clone https://codeberg.org/KeshaXD/kefir.git
@@ -48,8 +66,10 @@ source .venv/bin/activate
 python -m pip install .
 ```
 
-In a new terminal, activate the environment again with
-`source /path/to/kefir/.venv/bin/activate` to use the `kefir` command.
+Activate the environment again in new terminals with
+`source /path/to/kefir/.venv/bin/activate`.
+
+</details>
 
 ## Set up on your Mac
 

@@ -5,6 +5,7 @@ Installation requires a separately provisioned, root-owned Python >=3.11 runtime
 """
 import argparse
 import errno
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ ROOT = Path('/Library/Application Support/Kefir/device')
 PLIST = Path('/Library/LaunchDaemons/org.kefir.device.plist')
 LABEL = 'org.kefir.device'
 LIMIT = 65536
+MODULES = ('__init__', 'config', 'session', 'connection', 'macos_trial', 'macos', 'device_service', 'device_upgrade')
 ENTRY = '''import sys
 from pathlib import Path
 base = Path(__file__).resolve().parent
@@ -127,8 +129,36 @@ def specification(python):
                 EnvironmentVariables={'PATH':'/usr/bin:/bin:/usr/sbin:/sbin'}, Umask=0o077)
 
 
+def revision():
+    """Content identity also detects development builds with identical version strings."""
+    source = Path(__file__).parent
+    digest = hashlib.sha256(ENTRY.encode())
+    for filename in [*(name+'.py' for name in MODULES), 'runtime-manifest.json']:
+        digest.update(filename.encode())
+        digest.update((source/filename).read_bytes())
+    return digest.hexdigest()
+
+
+def write_snapshot(destination, record):
+    package = destination/'code/kefir'
+    package.mkdir(parents=True, mode=0o755)
+    (destination/'code').chmod(0o755)
+    source = Path(__file__).parent
+    for filename in [*(name+'.py' for name in MODULES), 'runtime-manifest.json']:
+        target = package/filename
+        target.write_bytes((source/filename).read_bytes())
+        target.chmod(0o644)
+    (destination/'entry.py').write_text(ENTRY)
+    (destination/'entry.py').chmod(0o644)
+    record = dict(record, helper_revision=revision())
+    (destination/'registration.json').write_text(json.dumps(record))
+    (destination/'registration.json').chmod(0o644)
+
+
 def install(path, python=None, archive=None, trial_seconds=None):
     require_admin()
+    from .device_upgrade import ensure_idle
+    ensure_idle()
     uid = int(os.environ.get('SUDO_UID', '-1'))
     if uid <= 0:
         raise ValueError('Install from the intended user account using sudo; SUDO_UID is required')
@@ -150,6 +180,9 @@ def install(path, python=None, archive=None, trial_seconds=None):
     parent.mkdir(mode=0o755, exist_ok=True)
     protected(parent)
     protected(PLIST.parent)
+    from .device_upgrade import locked
+    with locked():
+        pass  # Provision the maintenance lock before exposing the installed helper.
     ROOT.mkdir(mode=0o755)
     ROOT.chmod(0o755)
     created_plist = False
@@ -160,21 +193,10 @@ def install(path, python=None, archive=None, trial_seconds=None):
             python = runtime_check(ROOT/'runtime/bin/python3')
             (ROOT/'runtime-audit.json').write_text(json.dumps(dict(archive=pin(), native=report), indent=2))
             (ROOT/'runtime-audit.json').chmod(0o644)
-        package = ROOT/'code/kefir'
-        package.mkdir(parents=True, mode=0o755)
-        (ROOT/'code').chmod(0o755)
-        source = Path(__file__).parent
-        for name in ('__init__', 'config', 'session', 'connection', 'macos_trial', 'macos', 'device_service'):
-            destination = package/(name+'.py')
-            destination.write_bytes((source/(name+'.py')).read_bytes())
-            destination.chmod(0o644)
-        (ROOT/'entry.py').write_text(ENTRY)
-        (ROOT/'entry.py').chmod(0o644)
         record = dict(schema=1, uid=uid, config=str(path), vpn_service=initial['vpn_service'], python=str(python))
         if trial_seconds is not None:
             record['expires_at'] = time.time()+trial_seconds
-        (ROOT/'registration.json').write_text(json.dumps(record))
-        (ROOT/'registration.json').chmod(0o644)
+        write_snapshot(ROOT, record)
         with PLIST.open('xb') as stream:
             created_plist = True
             plistlib.dump(specification(python), stream)
@@ -188,7 +210,15 @@ def install(path, python=None, archive=None, trial_seconds=None):
     return 0
 
 
-def control(path, action):
+def control(path, action, *, maintenance=False):
+    if maintenance:
+        return _control(path, action)
+    from .device_upgrade import operation
+    with operation():
+        return _control(path, action)
+
+
+def _control(path, action):
     if not matches(path):
         raise ValueError('No protected device service is installed for this configuration. See kefir device-service --help.')
     protected(PLIST)
@@ -225,13 +255,18 @@ def control(path, action):
     return 0
 
 
-def recover_after_stop(timeout=65):
+def recover_after_stop(timeout=65, *, allow_missing=False):
     """A stopped journal precedes process exit and release of the shared lock."""
     from . import macos
     deadline = time.monotonic()+timeout
     while True:
         try:
-            macos.recover()
+            if allow_missing and not (macos.RUNTIME/'state.json').exists():
+                macos.runtime()
+                fd = macos.lock_owner()
+                os.close(fd)
+            else:
+                macos.recover()
             return
         except BlockingIOError as exc:
             if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
@@ -243,6 +278,12 @@ def recover_after_stop(timeout=65):
 
 def uninstall(path):
     require_admin()
+    from .device_upgrade import operation
+    with operation():
+        return _uninstall(path)
+
+
+def _uninstall(path):
     control(path, 'stop')
     from . import macos
     if (macos.RUNTIME/'state.json').exists():
@@ -286,7 +327,7 @@ def serve():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('install','uninstall','_serve'))
+    parser.add_argument('action', choices=('install','uninstall','upgrade','_serve'))
     parser.add_argument('--config', type=Path)
     parser.add_argument('--python', type=Path, help='Root-owned Python >=3.11 interpreter; user-writable Homebrew Python is refused')
     parser.add_argument('--runtime-archive', type=Path, help='Pinned standalone Python archive, downloaded as the normal user')
@@ -299,6 +340,9 @@ def main():
         if (args.python is None) == (args.runtime_archive is None):
             parser.error('Supply exactly one of --python or --runtime-archive')
         install(args.config, args.python, args.runtime_archive)
+    elif args.action == 'upgrade':
+        from .device_upgrade import upgrade
+        upgrade(args.config, args.runtime_archive)
     else:
         uninstall(args.config)
 

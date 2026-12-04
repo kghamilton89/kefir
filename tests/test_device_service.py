@@ -176,6 +176,16 @@ class DeviceServiceTests(unittest.TestCase):
             remove.assert_not_called()
             unlink.assert_not_called()
 
+    def test_never_started_upgrade_checks_lock_without_missing_journal(self):
+        fd = os.open(self.path, os.O_RDONLY)
+        with patch.object(macos, 'RUNTIME', self.folder/'no-state'), \
+             patch.object(macos, 'runtime'), patch.object(macos, 'lock_owner', return_value=fd), \
+             patch.object(macos, 'recover') as recover:
+            service.recover_after_stop(allow_missing=True)
+            recover.assert_not_called()
+        with self.assertRaises(OSError):
+            os.fstat(fd)
+
     def test_recovery_errors_are_not_retried_as_lock_contention(self):
         with patch.object(macos, 'recover', side_effect=PermissionError('denied')), \
              patch.object(service.time, 'sleep') as sleep:

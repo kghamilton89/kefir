@@ -3,9 +3,17 @@
 The goal is a CLI you configure once, then manage with `kefir add` and
 `kefir remove`.
 
-## Before a packaged release
+## v1 release order
 
-- Finish Homebrew installation, updates and clean removal.
+1. Validate protected-helper upgrades, rollback and configuration preservation.
+2. Add Linux multi-tunnel routing: named outbound tunnels, destination rules,
+   and independent health/disconnect handling for each tunnel.
+3. Automate CI and release checks, then publish the Homebrew tap.
+
+Multi-tunnel routing is planned for v1; the current Linux backend uses one tunnel.
+
+## Release checks
+
 - Review the bundled runtime’s native-library advisories and rescan final artifacts.
 - Finish the remaining boot, network-change and macOS IPv6 acceptance work.
 - Remove the Command Line Tools requirement from normal device-helper installation.

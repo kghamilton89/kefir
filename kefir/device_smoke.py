@@ -63,7 +63,7 @@ def wait_state(path, predicate, timeout=35):
     raise RuntimeError('Device service did not reach expected state: '+message)
 
 
-def validate(path, archive, crash=False):
+def validate(path, archive, crash=False, upgrade=False):
     service.require_admin()
     uid = int(os.environ.get('SUDO_UID','-1'))
     if uid <= 0:
@@ -113,6 +113,22 @@ def validate(path, archive, crash=False):
         print('PASS: ordinary-user removal restored the VPN path', flush=True)
         user_cli(uid,path,'add',target,'--json')
         state = wait_state(path, lambda s: s['phase']=='running' and target in s['routes'])
+        if upgrade:
+            from .device_upgrade import upgrade as replace_helper
+            before = path.read_bytes()
+            record = service.registration()
+            # Exercise the legacy-registration upgrade path with this test-owned helper.
+            # This replaces the same code; it is not cross-release compatibility proof.
+            record.pop('helper_revision', None)
+            (service.ROOT/'registration.json').write_text(json.dumps(record))
+            old_pid = state['pid']
+            replace_helper(path, archive)
+            state = wait_state(path, lambda s: s['phase']=='running' and target in s['routes'] and s['pid']!=old_pid)
+            if path.read_bytes() != before or service.registration().get('expires_at') != record['expires_at']:
+                raise RuntimeError('Upgrade changed the policy or extended the bounded trial')
+            if source_ip(DESTINATION,target) != direct or source_ip(CONTROL,control) != baseline:
+                raise RuntimeError('Upgraded worker did not restore the selected paths')
+            print('PASS: helper replaced, new worker restored split routes, policy and expiry preserved', flush=True)
         if crash:
             pid = state['pid']
             # The PID comes from this test's root-owned journal, not name matching.
@@ -136,6 +152,16 @@ def validate(path, archive, crash=False):
         if route(target).get('interface') != original or source_ip(DESTINATION,target) != baseline:
             raise RuntimeError('Stop did not restore the VPN path')
         print('PASS: daemon stop restored the VPN path', flush=True)
+        if upgrade:
+            record = service.registration()
+            record.pop('helper_revision', None)
+            (service.ROOT/'registration.json').write_text(json.dumps(record))
+            replace_helper(path, archive)
+            if service.launch(['print','system/'+service.LABEL],check=False).returncode == 0:
+                raise RuntimeError('Upgrading a stopped helper started it')
+            if source_ip(DESTINATION,target) != baseline:
+                raise RuntimeError('Stopped upgrade changed the VPN path')
+            print('PASS: upgrading a stopped helper kept it stopped', flush=True)
     finally:
         if installed:
             # If cleanup cannot be established, uninstall refuses and preserves
@@ -157,11 +183,12 @@ def main():
     parser.add_argument('--config',type=Path,required=True)
     parser.add_argument('--runtime-archive',type=Path,required=True)
     parser.add_argument('--crash',action='store_true')
+    parser.add_argument('--upgrade',action='store_true',help='Replace the test helper while running and stopped; preserves trial expiry')
     args = parser.parse_args()
     if args.action == 'prepare':
         prepare(args.config,args.runtime_archive)
     else:
-        return validate(args.config,args.runtime_archive,args.crash)
+        return validate(args.config,args.runtime_archive,args.crash,args.upgrade)
 
 
 if __name__ == '__main__':

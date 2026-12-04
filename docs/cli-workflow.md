@@ -50,6 +50,13 @@ Your saved list, VPN configuration and browser profile are preserved. To remove
 the source installation too, uninstall the helper first, deactivate the virtual
 environment, then delete your checkout if you no longer need it.
 
+## Upgrade
+
+After updating the Kefir package, run `kefir upgrade` to update an installed Mac
+device helper. It requests administrator authentication, preserves your list,
+and restarts the helper only if it was running. `kefir status` reports available
+helper updates. For browser mode, restart the helper after updating the package.
+
 ## Understand a rule
 
 ```sh

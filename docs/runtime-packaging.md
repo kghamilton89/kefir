@@ -35,6 +35,6 @@ Tools are still an end-user prerequisite for source-based device installation.
 4. Review CPython and native-library advisories separately from `pip-audit`.
 5. Validate install, routing, recovery and uninstall with the packaged runtime.
 
-Keep upstream runtime licenses in the distribution. Existing installed helpers
-must be uninstalled and reinstalled to use a changed runtime; updating the CLI
-alone does not update their protected copy.
+Keep upstream runtime licenses in the distribution. After updating the CLI, use `kefir upgrade` to replace an installed helper and
+its runtime while preserving policy and the prior running/stopped state.
+Updating the CLI alone does not update the protected copy.
