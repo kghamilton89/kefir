@@ -107,6 +107,7 @@ def quiesce():
     """Unload even if an interrupted swap left mismatched registration/plist files."""
     if loaded():
         service.launch(['bootout', 'system/'+service.LABEL])
+    service.wait_unloaded()
     service.recover_after_stop(allow_missing=True)
 
 

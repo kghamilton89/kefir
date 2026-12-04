@@ -153,6 +153,8 @@ def validate(path, archive, crash=False, upgrade=False):
             raise RuntimeError('Stop did not restore the VPN path')
         print('PASS: daemon stop restored the VPN path', flush=True)
         if upgrade:
+            if service.launch(['print','system/'+service.LABEL],check=False).returncode == 0:
+                raise RuntimeError('Stop returned while launchd still listed the helper; stopped-upgrade test refused')
             record = service.registration()
             record.pop('helper_revision', None)
             (service.ROOT/'registration.json').write_text(json.dumps(record))

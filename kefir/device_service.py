@@ -218,6 +218,15 @@ def control(path, action, *, maintenance=False):
         return _control(path, action)
 
 
+def wait_unloaded(timeout=65):
+    """Route cleanup alone does not prove launchd has removed the service."""
+    deadline = time.monotonic()+timeout
+    while launch(['print', 'system/'+LABEL], check=False).returncode == 0:
+        if time.monotonic() >= deadline:
+            raise RuntimeError('Stop requested, but launchd still lists the service. Helper preserved; retry stop before upgrading.')
+        time.sleep(.25)
+
+
 def _control(path, action):
     if not matches(path):
         raise ValueError('No protected device service is installed for this configuration. See kefir device-service --help.')
@@ -242,11 +251,15 @@ def _control(path, action):
             try:
                 state = json.loads((ROOT/'status.json').read_text())
                 if state.get('phase') == 'stopped' and not state.get('routes'):
+                    wait_unloaded()
+                    recover_after_stop(allow_missing=True)
                     print('Device service stopped; owned routes removed.')
                     return 0
             except (OSError, ValueError):
                 pass
             if not loaded and not (ROOT/'status.json').exists():
+                wait_unloaded()
+                recover_after_stop(allow_missing=True)
                 print('Device service was not started.')
                 return 0
             time.sleep(.25)

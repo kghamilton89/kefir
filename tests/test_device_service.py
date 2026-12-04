@@ -126,6 +126,38 @@ class DeviceServiceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'cleanup is not verified'):
                 service.control(self.path, 'stop')
 
+    def test_wait_unloaded_waits_for_launchd_removal(self):
+        results = [subprocess.CompletedProcess([], code) for code in (0, 0, 113)]
+        with patch.object(service, 'launch', side_effect=results) as launch, \
+             patch.object(service.time, 'sleep') as sleep:
+            service.wait_unloaded()
+        self.assertEqual(launch.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_wait_unloaded_refuses_persistent_registration(self):
+        with patch.object(service, 'launch', return_value=subprocess.CompletedProcess([], 0)), \
+             patch.object(service.time, 'monotonic', side_effect=[0, 66]):
+            with self.assertRaisesRegex(RuntimeError, 'launchd still lists'):
+                service.wait_unloaded()
+
+    def test_stopped_journal_does_not_skip_launchd_and_lock_checks(self):
+        import plistlib
+        plist = self.folder/'service.plist'
+        spec = service.specification(Path('/protected/python'))
+        plist.write_bytes(plistlib.dumps(spec))
+        (self.folder/'status.json').write_text(json.dumps(dict(phase='stopped', routes=[])))
+        events = []
+        with patch.object(service, 'ROOT', self.folder), patch.object(service, 'PLIST', plist), \
+             patch.object(service, 'matches', return_value=True), patch.object(service, 'protected'), \
+             patch.object(service, 'specification', return_value=spec), \
+             patch.object(service, 'registration', return_value=dict(python='/protected/python')), \
+             patch.object(service, 'launch', return_value=subprocess.CompletedProcess([], 0)), \
+             patch.object(service.subprocess, 'run'), \
+             patch.object(service, 'wait_unloaded', side_effect=lambda: events.append('unloaded')), \
+             patch.object(service, 'recover_after_stop', side_effect=lambda **k: events.append('recovered')):
+            service.control(self.path, 'stop')
+        self.assertEqual(events, ['unloaded', 'recovered'])
+
     def test_old_protected_runtime_is_rejected(self):
         result = subprocess.CompletedProcess([], 0, json.dumps(dict(version=[3,9], paths=[], prefix='/protected')))
         with patch.object(service, 'protected', return_value=Path('/protected/python')), \
