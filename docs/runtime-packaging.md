@@ -94,6 +94,15 @@ stopped journal was published just before the worker/watchdog released the
 ownership lock (EAGAIN). Uninstall now retries only lock contention for up to
 65 seconds; other recovery errors fail immediately, and timeout preserves the
 installation. Regression tests cover release-after-contention and timeout.
-Live uninstall and a complete rerun remain pending; this is not yet an overall
-acceptance pass. Intel execution, system boot, sleep/wake and signed release
-packaging remain unverified.
+The user then successfully removed the retained installation and reran the
+normal lifecycle test with the fix: protected install/start, ordinary-user
+add/status/remove, measured traffic, stop and uninstall all passed. The output
+ended with `DEVICE SERVICE TEST PASSED`. The helper directory and LaunchDaemon
+plist were independently checked and were absent afterward. Measured VPN exit:
+143.246.205.90; direct exception exit: 213.232.244.32. These are test observations,
+not fixed configuration values.
+
+Together the two runs establish the tested normal lifecycle and earlier crash
+recovery/restart on this Apple Silicon Mac with AmneziaWG. The crash test was not
+repeated after the uninstall-only fix. Intel execution, system boot, sleep/wake,
+other protocols and signed release packaging remain unverified.

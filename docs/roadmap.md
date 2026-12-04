@@ -9,11 +9,12 @@ See the backend documents for exact limits and test evidence. The milestones bel
 remain the broader roadmap, not a claim that every item has been completed.
 
 Browser mode now has a user launchd service, optional login startup, and VPN
-service-identity tracking. A protected device-service implementation now exists
-(see device-service.md), with pinned runtime packaging implemented and live
-system-daemon validation awaiting interactive administrator authentication.
-Next: finish that lifecycle, Homebrew tap and
-versioned release artifacts, upgrade/uninstall checks, and remaining IPv6 work.
+service-identity tracking. The protected device service and pinned runtime have
+passed live install/start, ordinary-user policy updates/status, routing, stop and
+uninstall on the development Mac. An earlier run established watchdog crash
+recovery and launchd restart; see device-service.md for the evidence and limits.
+Next: simplify the setup/install UX, finish upgrade behavior, versioned release
+artifacts, and remaining IPv6 work. Security checks precede Homebrew tap work.
 Real logout/login and broad reconnect testing remain release acceptance work.
 
 ### Release order (agreed)

@@ -1,12 +1,12 @@
 # Experimental privileged device service
 
-Implementation checkpoint, not a release-ready installer. The live system-daemon
-check passed installation, ordinary-user list updates, routing, crash recovery,
-launchd restart and stop. Final uninstall exposed an ownership-lock exit race;
-a bounded retry is now implemented and regression-tested, with live confirmation
-still pending. See the evidence section in runtime-packaging.md. A pinned private-runtime packaging path is now implemented; see
-[runtime packaging and bounded validation](runtime-packaging.md). Live system-daemon
-validation and the remaining release acceptance sweep still require completion.
+Implementation checkpoint, not a release-ready installer. Live system-daemon
+validation passed protected installation, ordinary-user list updates/status,
+measured routing, stop and uninstall. An earlier run also passed SIGKILL watchdog
+recovery and launchd restart; its uninstall race was fixed and the normal lifecycle
+rerun passed. The temporary helper directory and LaunchDaemon plist are gone.
+See [runtime packaging and bounded validation](runtime-packaging.md) for evidence
+and remaining release checks, including boot, sleep/wake and other protocols.
 
 ## Boundary
 
