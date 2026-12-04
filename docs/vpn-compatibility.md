@@ -12,7 +12,7 @@ This is a practical coverage target, not a measured market-share ranking:
 | Family | First macOS client target | Current Kefir evidence |
 | --- | --- | --- |
 | WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Official WireGuard 1.0.16: service discovery, VPN exit, browser routing and the protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
-| OpenVPN | OpenVPN Connect using Network Extension | Planned; no Kefir live client-compatibility claim yet. |
+| OpenVPN | OpenVPN Connect using Network Extension | Connect 3.9.1: service discovery, VPN exit and browser routing passed; protected device lifecycle remains pending. |
 | IKEv2/IPsec | macOS built-in VPN client | Planned; no Kefir live client-compatibility claim yet. |
 
 The [official WireGuard installation page](https://www.wireguard.com/install/)
@@ -73,3 +73,16 @@ independently checked and absent afterward. The measured VPN exit was
 188.166.33.175; the direct exception exit was 213.232.244.32. These observations
 apply to this tested client/OS setup, not every WireGuard client. Boot, sleep/wake,
 IPv6 coverage and the other Mac protocol clients remain unverified.
+
+## OpenVPN macOS checkpoint (2026-12-05)
+
+OpenVPN Connect 3.9.1 (`org.openvpn.client.app`) exposed a stable macOS VPN
+service identity and a global utun default route. The existing connection adapter
+identified and verified it without code changes. Two baseline HTTPS services
+reported the lab droplet exit (188.166.33.175). The real Chrome test passed direct
+parent-domain/subdomain selection (213.232.244.32), unlisted VPN traffic, live rule
+removal/restoration and blocked new proxied requests after proxy shutdown.
+These observations cover the temporary proxy test, not browser DoH interception
+or background reconnect behavior. No system routes, system proxy, normal browser
+profile or VPN configuration were changed by the test. A separate empty device
+policy was prepared; the privileged lifecycle/crash test awaits interactive sudo.
