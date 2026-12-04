@@ -84,7 +84,7 @@ def validate(path, archive, crash=False):
             raise ValueError('Previous routing work needs recovery before this test')
     target, control = resolve(DESTINATION), resolve(CONTROL)
     original = route(target).get('interface')
-    if not original or not original.startswith('utun') or route(control).get('interface') != original:
+    if not original or not original.startswith(('utun', 'ipsec')) or route(control).get('interface') != original:
         raise ValueError('Test destinations must initially use the same VPN')
     baseline = source_ip(DESTINATION, target)
     if source_ip(CONTROL, control) != baseline:

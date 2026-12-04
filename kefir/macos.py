@@ -231,8 +231,8 @@ def run(path, interface, expected_tunnel, duration=None, policy_loader=None):
     runtime()
     if not re.fullmatch(r'en[0-9]+', interface):
         raise ValueError('Physical interface must be en0, en1, etc.')
-    if not re.fullmatch(r'utun[0-9]+', expected_tunnel):
-        raise ValueError('Supply the current VPN interface, such as --tunnel utun10')
+    if not re.fullmatch(r'(?:utun|ipsec)[0-9]+', expected_tunnel):
+        raise ValueError('Supply the current VPN interface, such as --tunnel utun10 or --tunnel ipsec0')
     load_policy = policy_loader or (lambda: policy(path))
     initial = load_policy()
     from .connection import PinnedVPN

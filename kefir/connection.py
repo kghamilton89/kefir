@@ -8,6 +8,44 @@ def output(args):
     return subprocess.run(args, capture_output=True, text=True, check=True, timeout=5).stdout
 
 
+NATIVE_PROVIDER = 'macos.native-ipsec'
+
+
+def native_state(command):
+    """Read only dynamic-store connection metadata, never VPN credentials."""
+    return subprocess.run(['/usr/sbin/scutil'], input=command+'\nquit\n',
+                          capture_output=True, text=True, check=True, timeout=5).stdout
+
+
+def native_interface(identifier):
+    if not re.fullmatch(r'[A-Fa-f0-9-]{36}', identifier):
+        raise ValueError('Invalid native VPN service identifier')
+    key = 'State:/Network/Service/'+identifier.upper()
+    status = native_state('show '+key+'/VPN')
+    ipv4 = native_state('show '+key+'/IPv4')
+    # Require the observed connected state and an unambiguous top-level IPsec interface.
+    if re.findall(r'^  Status : ([0-9]+)$', status, re.MULTILINE) != ['7']:
+        raise ValueError('Waiting for the selected native VPN connection')
+    interfaces = re.findall(r'^  InterfaceName : (ipsec[0-9]+)$', ipv4, re.MULTILINE)
+    if len(interfaces) != 1:
+        raise ValueError('Native VPN does not expose an unambiguous IPsec interface')
+    return interfaces[0]
+
+
+def discover_native(tunnel):
+    listing = native_state('list State:/Network/Service/.*/VPN')
+    identifiers = set(re.findall(r'State:/Network/Service/([A-Fa-f0-9-]{36})/VPN', listing))
+    matches = []
+    for identifier in sorted(identifiers):
+        try:
+            if native_interface(identifier) == tunnel:
+                matches.append(dict(id=identifier.upper(), provider=NATIVE_PROVIDER,
+                                    name='Native IPsec VPN ('+identifier.upper()+')'))
+        except ValueError:
+            continue
+    return matches[0] if len(matches) == 1 else None
+
+
 def services(text):
     found = []
     pattern = r'^\*?\s*\(([^)]+)\)\s+([A-Fa-f0-9-]{36})\s+VPN\s+\(([^)]+)\)\s+"([^"]*)"'
@@ -34,7 +72,7 @@ def defaults(text):
     for line in text.splitlines():
         fields = line.split()
         if len(fields) >= 4 and fields[0] == 'default':
-            if re.fullmatch(r'utun[0-9]+', fields[3]) and 'I' not in fields[2]:
+            if re.fullmatch(r'(?:utun|ipsec)[0-9]+', fields[3]) and 'I' not in fields[2]:
                 tunnels.add(fields[3])
             elif re.fullmatch(r'en[0-9]+', fields[3]):
                 physical.add(fields[3])
@@ -44,6 +82,8 @@ def defaults(text):
 
 
 def discover(tunnel):
+    if re.fullmatch(r'ipsec[0-9]+', tunnel):
+        return discover_native(tunnel)
     candidates = [x for x in services(output(['/usr/sbin/scutil','--nc','list'])) if x['connected']]
     matching = []
     for candidate in candidates:
@@ -63,11 +103,14 @@ class PinnedVPN:
 
     def __call__(self):
         expected = self.identity
-        matches = [x for x in services(output(['/usr/sbin/scutil','--nc','list']))
-                   if x['id'] == expected['id'].upper() and x['provider'] == expected['provider']]
-        if len(matches) != 1 or not matches[0]['connected']:
-            raise ValueError('Waiting for the selected VPN connection')
-        tunnel = tunnel_interface(output(['/usr/sbin/scutil','--nc','status',expected['id']]))
+        if expected['provider'] == NATIVE_PROVIDER:
+            tunnel = native_interface(expected['id'])
+        else:
+            matches = [x for x in services(output(['/usr/sbin/scutil','--nc','list']))
+                       if x['id'] == expected['id'].upper() and x['provider'] == expected['provider']]
+            if len(matches) != 1 or not matches[0]['connected']:
+                raise ValueError('Waiting for the selected VPN connection')
+            tunnel = tunnel_interface(output(['/usr/sbin/scutil','--nc','status',expected['id']]))
         current, physical = defaults(output(['/usr/sbin/netstat','-rn','-f','inet']))
         if current != tunnel:
             raise ValueError('A different VPN owns the default route; requests are paused')

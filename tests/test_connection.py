@@ -27,3 +27,35 @@ class ConnectionTests(unittest.TestCase):
  def test_another_default_vpn_pauses(self):
   provider=PinnedVPN(dict(id=ID,provider='org.amnezia.awg',name='test'))
   with patch('kefir.connection.output',side_effect=[LIST,STATUS,ROUTES.replace('utun12','utun99')]),self.assertRaisesRegex(ValueError,'different VPN'):provider()
+
+class NativeConnectionTests(unittest.TestCase):
+ def test_native_discovery_pins_service_uuid(self):
+  from kefir.connection import discover, NATIVE_PROVIDER
+  with patch('kefir.connection.native_state', side_effect=[
+      f'  subKey [0] = State:/Network/Service/{ID}/VPN\n',
+      '<dictionary> {\n  Status : 7\n}\n',
+      '<dictionary> {\n  InterfaceName : ipsec0\n}\n']):
+   identity = discover('ipsec0')
+   self.assertEqual(identity['id'], ID)
+   self.assertEqual(identity['provider'], NATIVE_PROVIDER)
+ def test_native_disconnected_or_missing_state_refused(self):
+  from kefir.connection import native_interface
+  for status in ('  Status : 0\n', 'No such key\n'):
+   with patch('kefir.connection.native_state', side_effect=[status,'  InterfaceName : ipsec0\n']):
+    with self.assertRaises(ValueError): native_interface(ID)
+ def test_native_reconnect_can_change_interface(self):
+  from kefir.connection import NATIVE_PROVIDER
+  provider = PinnedVPN(dict(id=ID,provider=NATIVE_PROVIDER,name='test'))
+  with patch('kefir.connection.native_state', side_effect=['  Status : 7\n','  InterfaceName : ipsec2\n']), patch('kefir.connection.output',return_value=ROUTES.replace('utun12','ipsec2')), patch('socket.if_nametoindex',side_effect=[39,14]):
+   self.assertEqual(provider(), {'vpn':('ipsec2',39),'direct':('en0',14)})
+ def test_native_different_default_is_refused(self):
+  from kefir.connection import NATIVE_PROVIDER
+  provider = PinnedVPN(dict(id=ID,provider=NATIVE_PROVIDER,name='test'))
+  with patch('kefir.connection.native_state',side_effect=['  Status : 7\n','  InterfaceName : ipsec0\n']), patch('kefir.connection.output',return_value=ROUTES):
+   with self.assertRaisesRegex(ValueError,'different VPN'): provider()
+ def test_ambiguous_native_discovery_refused(self):
+  from kefir.connection import discover
+  other='AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'
+  listing=f'State:/Network/Service/{ID}/VPN\nState:/Network/Service/{other}/VPN\n'
+  with patch('kefir.connection.native_state',return_value=listing), patch('kefir.connection.native_interface',return_value='ipsec0'):
+   self.assertIsNone(discover('ipsec0'))

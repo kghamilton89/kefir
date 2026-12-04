@@ -192,8 +192,8 @@ class Server(socketserver.ThreadingTCPServer):
     def __init__(self, path, direct, tunnel, port=1088, link_provider=None):
         if platform.system() != 'Darwin':
             raise ValueError('Interface-bound browser mode currently requires macOS')
-        if not re.fullmatch(r'en[0-9]+', direct) or not re.fullmatch(r'utun[0-9]+', tunnel):
-            raise ValueError('Specify a physical en interface and the verified utun interface')
+        if not re.fullmatch(r'en[0-9]+', direct) or not re.fullmatch(r'(?:utun|ipsec)[0-9]+', tunnel):
+            raise ValueError('Specify a physical en interface and the verified utun or ipsec interface')
         read_policy(path)
         self.path = path
         self.link_provider = link_provider
@@ -336,7 +336,7 @@ def main(argv=None):
             print('Added starter domains. Third-party sign-in/CDN dependencies may need explicit additions; existing connections keep their current path.')
             return 0
         if not args.tunnel:
-            raise ValueError('Specify the verified --tunnel utun interface')
+            raise ValueError('Specify the verified --tunnel interface (utun or ipsec)')
         with Server(args.config, args.interface, args.tunnel, args.port) as server:
             print(f'Browser SOCKS5 proxy: 127.0.0.1:{server.server_address[1]}. No system proxy settings changed.', flush=True)
             if args.action == 'launch':

@@ -40,7 +40,7 @@ def inspect():
             for line in table.stdout.splitlines():
                 fields = line.split()
                 if len(fields) >= 4 and fields[0] == 'default':
-                    if fields[3].startswith('utun') and 'I' not in fields[2]:
+                    if fields[3].startswith(('utun', 'ipsec')) and 'I' not in fields[2]:
                         vpn.add(fields[3])
                     elif fields[3].startswith('en'):
                         physical.add(fields[3])
@@ -68,7 +68,7 @@ def inspect():
     firmware = "OpenWrt" if Path("/etc/openwrt_release").exists() else None
     return {"system": system, "firmware": firmware, "tools": tools,
             "interfaces": interfaces,
-            "tunnel_candidates": [x for x in interfaces if x.startswith(("awg", "wg", "tun", "utun"))],
+            "tunnel_candidates": [x for x in interfaces if x.startswith(("awg", "wg", "tun", "utun", "ipsec"))],
             "apple_apps": apple_apps,
             "default_tunnel": default_tunnel, "physical_interface": physical_interface,
             "vpn_service": vpn_service,

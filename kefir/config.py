@@ -67,7 +67,7 @@ def validate(data):
         if data['mode'] != 'device' or data['autostart']:
             raise ValueError('Configured Mac modes require device mode and no autostart')
         physical = data.get('physical_interface')
-        if not re.fullmatch(r'utun[0-9]+', interface) or not isinstance(physical, str) or not re.fullmatch(r'en[0-9]+', physical):
+        if not re.fullmatch(r'(?:utun|ipsec)[0-9]+', interface) or not isinstance(physical, str) or not re.fullmatch(r'en[0-9]+', physical):
             raise ValueError('Configured Mac mode requires verified tunnel and physical interfaces')
         if data['backend'] == 'mac-browser' and data['on_disconnect'] != 'block':
             raise ValueError('Browser mode does not allow protected proxy sockets to fall back to direct')

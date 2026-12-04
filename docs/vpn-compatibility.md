@@ -13,7 +13,7 @@ This is a practical coverage target, not a measured market-share ranking:
 | --- | --- | --- |
 | WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Official WireGuard 1.0.16: service discovery, VPN exit, browser routing and the protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
 | OpenVPN | OpenVPN Connect using Network Extension | Connect 3.9.1: service discovery, browser routing and protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. |
-| IKEv2/IPsec | macOS built-in VPN client | Planned; no Kefir live client-compatibility claim yet. |
+| IKEv2/IPsec | macOS built-in VPN client | Native IPsec discovery and real Chrome routing checks passed; protected device lifecycle remains pending. |
 
 The [official WireGuard installation page](https://www.wireguard.com/install/)
 provides its macOS app. OpenVPN documents [Network Extension integration beginning
@@ -92,3 +92,25 @@ uninstall all passed. Output ended with `DEVICE SERVICE TEST PASSED`. The helper
 directory and LaunchDaemon plist were independently verified absent afterward.
 This establishes the tested lifecycle on OpenVPN Connect 3.9.1, not every OpenVPN
 client. Boot, sleep/wake, IPv6 and native macOS IKEv2 acceptance remain pending.
+
+## Native IKEv2 macOS checkpoint (2026-12-05)
+
+The installed lab profile connected through System Settings. `scutil --nc`
+did not list the native connection; its `No service` response was not a failed
+VPN connection. The active tunnel was `ipsec0`, with the lab exit 188.166.33.175.
+The new adapter reads SystemConfiguration dynamic-store VPN and IPv4 state,
+pins the service UUID, requires the observed connected status (7), and checks
+that its current IPsec interface owns the global IPv4 default route. Missing,
+ambiguous, disconnected or competing-default states are rejected. It does not
+read credentials or depend on a display name. Native services currently display
+a generic name including their UUID. UUID persistence across a real reconnect
+and reboot still needs acceptance testing; interface renumbering is tested offline.
+
+The real Chrome check passed parent-domain/subdomain direct routing
+(213.232.244.32), unlisted VPN routing, live rule removal/restoration, and blocked
+new proxy requests after shutdown. Secure DNS was configured; destination DNS
+resolution occurred in Kefir's SOCKS5 proxy. This does not establish DoH
+interception. No system routes, system proxy or normal Chrome profile changed.
+Live service pinning resolved the correct IPsec and physical interfaces.
+The protected device-service test policy is prepared; its privileged lifecycle,
+crash recovery, boot, sleep/wake and IPv6 acceptance are still pending.
