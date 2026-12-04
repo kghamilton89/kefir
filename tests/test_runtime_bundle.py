@@ -87,6 +87,19 @@ path @loader_path/../lib (offset 12)
         with self.assertRaises(ValueError):
             runtime.load_commands('cmd LC_DYLD_ENVIRONMENT\nname DYLD_LIBRARY_PATH=/bad (offset 12)')
 
+    def test_download_scheme_and_credentials_are_restricted(self):
+        for url in ('file:///etc/passwd','http://example.com/a','ftp://example.com/a','https://user:secret@example.com/a','https:///missing'):
+            with self.assertRaises(ValueError):runtime.require_https(url)
+        self.assertEqual(runtime.require_https('https://example.com/a'),'https://example.com/a')
+
+    def test_redirect_cannot_downgrade_or_open_local_files(self):
+        handler=runtime.HTTPSRedirectHandler()
+        request=runtime.urllib.request.Request('https://example.com/a')
+        for url in ('http://example.com/b','file:///etc/passwd'):
+            with self.assertRaises(ValueError):handler.redirect_request(request,None,302,'Found',{},url)
+        redirected=handler.redirect_request(request,None,302,'Found',{},'https://cdn.example.com/b')
+        self.assertEqual(redirected.full_url,'https://cdn.example.com/b')
+
     def test_download_as_root_is_refused(self):
         with patch.object(runtime.os,'geteuid',return_value=0), patch.object(runtime.urllib.request,'urlopen') as network:
             with self.assertRaises(ValueError):

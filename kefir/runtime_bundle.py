@@ -10,6 +10,7 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.request
+from urllib.parse import urlsplit
 
 MANIFEST = Path(__file__).with_name('runtime-manifest.json')
 MAGIC = {bytes.fromhex(x) for x in ('feedface','cefaedfe','feedfacf','cffaedfe','cafebabe','bebafeca','cafebabf','bfbafeca')}
@@ -37,15 +38,30 @@ def verify(archive, expected):
         raise ValueError('Runtime archive does not match the pinned size and SHA-256')
 
 
+def require_https(url):
+    parsed = urlsplit(url)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+        raise ValueError('Runtime downloads and redirects require HTTPS without URL credentials')
+    return url
+
+
+class HTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, newurl):
+        require_https(newurl)
+        return super().redirect_request(request, response, code, message, headers, newurl)
+
+
 def download(destination, architecture=None):
     if os.geteuid() == 0:
         raise ValueError('Download runtime artifacts as your normal user, not root')
     expected = pin(architecture)
+    require_https(expected['url'])
+    opener = urllib.request.build_opener(HTTPSRedirectHandler())
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=destination.parent, prefix='.download-')
     try:
-        with os.fdopen(fd, 'wb') as stream, urllib.request.urlopen(expected['url'], timeout=60) as response:
+        with os.fdopen(fd, 'wb') as stream, opener.open(expected['url'], timeout=60) as response:
             count = 0
             while chunk := response.read(1024*1024):
                 count += len(chunk)

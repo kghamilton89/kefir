@@ -30,12 +30,12 @@ def inspect():
                 except (OSError, ValueError, plistlib.InvalidFileException):
                     errors.append(f"Could not read {name} application metadata")
         try:
-            result = subprocess.run(["ifconfig", "-l"], capture_output=True, text=True, timeout=5, check=True)
+            result = subprocess.run(["/sbin/ifconfig", "-l"], capture_output=True, text=True, timeout=5, check=True)
             interfaces = result.stdout.split()
         except (OSError, subprocess.SubprocessError):
             errors.append("Could not inspect macOS interfaces")
         try:
-            table = subprocess.run(["netstat", "-rn", "-f", "inet"], capture_output=True, text=True, timeout=5, check=True)
+            table = subprocess.run(["/usr/sbin/netstat", "-rn", "-f", "inet"], capture_output=True, text=True, timeout=5, check=True)
             vpn, physical = set(), set()
             for line in table.stdout.splitlines():
                 fields = line.split()
