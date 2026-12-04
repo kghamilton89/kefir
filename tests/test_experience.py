@@ -77,6 +77,16 @@ class ExperienceTests(unittest.TestCase):
         self.assertIn('error',json.loads(err))
         self.assertEqual(before,self.path.read_bytes())
 
+    def test_ipv6_explanation_does_not_promise_a_supported_path(self):
+        config.write(self.path,browser_policy())
+        info=json.loads(self.cli('explain','2606:4700::1111','--json')[1])
+        self.assertEqual(info['configured_path'],'unsupported')
+        self.assertEqual(info['address_families']['ipv6'],'unsupported in proxy')
+        data=browser_policy() | dict(backend='mac-routes',subdomains=False,on_disconnect='direct')
+        config.write(self.path,data)
+        info=json.loads(self.cli('explain','2606:4700::1111','--json')[1])
+        self.assertEqual(info['configured_path'],'unmanaged')
+
     def test_explain_separates_policy_from_actual_path(self):
         config.write(self.path,browser_policy())
         info=json.loads(self.cli('explain','deep.a.example.com','--json')[1])

@@ -56,6 +56,14 @@ class BrowserPolicyTests(unittest.TestCase):
 
 
 class BoundSocketTests(unittest.TestCase):
+    def test_ipv6_only_name_does_not_trigger_unbound_or_ipv6_fallback(self):
+        with patch.object(socket, 'if_nametoindex', return_value=7), patch.object(socket, 'getaddrinfo', side_effect=socket.gaierror('No IPv4 address')) as dns, patch.object(socket, 'socket') as create:
+            with self.assertRaises(socket.gaierror):
+                browser.connect_bound('ipv6-only.example',443,'utun10',7)
+            dns.assert_called_once_with('ipv6-only.example',443,socket.AF_INET,socket.SOCK_STREAM)
+            create.assert_not_called()
+
+
     def test_interface_is_bound_before_connect(self):
         sock=MagicMock()
         with patch.object(socket, 'if_nametoindex', return_value=7), patch.object(socket, 'getaddrinfo', return_value=[(2,1,6,'',('1.1.1.1',443))]), patch.object(socket, 'socket', return_value=sock):

@@ -7,6 +7,7 @@ import socket
 import time
 
 from . import config, presets, session
+from .ipv6 import coverage
 
 
 def setup_mac(path, env, country=None):
@@ -66,7 +67,7 @@ def status(path):
     report = dict(schema=1, backend=backend, config_path=str(path.resolve()),
                   configured=True, state='not_running', routing=data['routing'],
                   destination_count=len(presets.effective_sites(data)), autostart_installed=False,
-                  connectivity_verified=False, runtime=None)
+                  connectivity_verified=False, runtime=None, address_families=coverage(backend))
     if backend == 'mac-browser':
         from .service import installed
         report['autostart_installed'] = installed(path)
@@ -156,9 +157,16 @@ def explain(path, value):
         elif host == entry or (data['subdomains'] and host.endswith('.'+entry)):
             selected.append(entry)
     destination = 'vpn' if bool(selected) == (data['routing']=='listed-vpn') else 'direct'
+    try:
+        ipv6_literal = ipaddress.ip_address(host).version == 6
+    except ValueError:
+        ipv6_literal = False
+    if ipv6_literal and data.get('backend') in ('mac-browser', 'mac-routes'):
+        destination = 'unsupported' if data['backend'] == 'mac-browser' else 'unmanaged'
     return dict(schema=1, target=host, configured_path=destination, matched_rules=selected,
                 backend=data.get('backend','unselected'), runtime=status(path)['state'],
                 actual_path_verified=False,
+                address_families=coverage(data.get('backend','unselected')),
                 note='Policy explanation, not a packet-path measurement. Browser changes affect new proxied connections; device domains depend on the resolver snapshot.')
 
 

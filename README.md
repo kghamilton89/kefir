@@ -131,3 +131,10 @@ License: [MIT](LICENSE).
 Guided installed-service reconnect, sleep, network-change and reboot checks are
 documented in [lifecycle acceptance](docs/lifecycle-acceptance.md). The harness
 records individual event evidence; its existence is not a live acceptance pass.
+
+On macOS, `kefir doctor --ipv6` optionally probes IPv6 HTTPS connectivity and
+checks the actual connection addresses; an IPv4-mapped result does not count as
+IPv6. It changes no network settings. `status` and `explain` include address-family
+coverage: device exceptions manage IPv4 only, while the browser proxy uses IPv4
+for proxied hostnames and cannot connect to IPv6-only destinations. IPv6 device
+traffic follows the existing macOS/VPN configuration.

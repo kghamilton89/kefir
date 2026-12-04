@@ -174,6 +174,8 @@ def main(argv=None):
         sub = subs.add_parser(name)
         if name in ('list', 'status', 'doctor'):
             sub.add_argument('--json', action='store_true', help='Machine-readable output')
+        if name == 'doctor':
+            sub.add_argument('--ipv6', action='store_true', help='Opt-in IPv6 HTTPS/address-family probe (macOS; no network changes)')
         if name == 'start':
             sub.add_argument('--foreground', action='store_true', help='Use the legacy foreground runner')
     startup = subs.add_parser('startup', help='Manage per-user browser login startup')
@@ -228,6 +230,11 @@ def main(argv=None):
             manage_preset(args)
         elif args.command == "doctor":
             result = inspect()
+            if args.ipv6:
+                if result['system'] != 'Darwin':
+                    raise ValueError('This IPv6 diagnostic currently supports macOS only')
+                from .ipv6 import probe
+                result['ipv6_probe'] = probe(result.get('default_tunnel'))
             if args.config.exists():
                 from .experience import status
                 result['configured_runtime'] = status(args.config)
