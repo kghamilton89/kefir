@@ -1,9 +1,10 @@
 # Unified CLI workflow
 
 The Mac browser mode now has a per-user background service, optional login
-startup, and pinned VPN-service identity. Device-wide IPv4 routing still uses the
-foreground administrator-run companion; privileged background installation is
-unfinished. Linux backends remain explicitly opt-in foreground experiments.
+startup, and pinned VPN-service identity. Device-wide IPv4 routing remains available through the
+foreground administrator-run companion (`start --foreground`) until a protected
+service is installed. The new [device-service implementation](device-service.md) requires a
+protected runtime and is not yet live-validated or packaged for release. Linux backends remain explicitly opt-in foreground experiments.
 
 ## Browser workflow
 
@@ -71,7 +72,8 @@ The foreground device companion uses the same verification if its configuration
 contains a service identity; legacy test profiles without one retain their pinned
 interface behavior. The browser service is supervised by launchd and restarts
 following a process crash. The device companion retains its independent route
-cleanup watchdog; it is not restarted automatically by a privileged service.
+cleanup watchdog. The experimental protected device service reuses it; see the
+device-service document for packaging requirements and unverified lifecycle checks.
 
 ## Agent interface
 

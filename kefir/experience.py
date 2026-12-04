@@ -48,7 +48,7 @@ def setup_mac(path, env, country=None):
     print(f"Mode: {data['backend']}; policy: {data['routing']}; saved entries: {len(presets.effective_sites(data))}")
     if yes('Save this setup?'):
         config.write(path, data)
-        print('Saved. Use kefir add/remove/list, kefir status, and kefir explain HOST.\nBrowser mode: kefir start; kefir open. Optional login startup: kefir startup enable.\nDevice mode still requires the administrator-run foreground companion.')
+        print('Saved. Use kefir add/remove/list, kefir status, and kefir explain HOST.\nBrowser mode: kefir start; kefir open. Optional login startup: kefir startup enable.\nDevice mode: use start --foreground with administrator access until a protected device service is installed.')
 
 
 def status(path):
@@ -61,13 +61,18 @@ def status(path):
     if backend == 'mac-browser':
         from .service import installed
         report['autostart_installed'] = installed(path)
+    if backend == 'mac-routes':
+        from . import device_service
+        report['boot_service_installed'] = device_service.matches(path)
     if backend == 'unselected':
         report.update(state='configuration_only', message='Configuration view only; choose a supported backend with kefir setup.')
         return report
     if backend == 'mac-browser':
         location = session.runtime_path(path)
     elif backend == 'mac-routes':
-        location = Path('/var/run/kefir-macos/state.json')
+        from . import device_service
+        location = (device_service.ROOT/'status.json' if device_service.matches(path)
+                    else Path('/var/run/kefir-macos/state.json'))
     else:
         report.update(state='unknown', message='Runtime inspection for this backend is not implemented')
         return report
@@ -101,7 +106,10 @@ def status(path):
         alive = True
     except ProcessLookupError:
         alive = False
-    except (PermissionError, KeyError, TypeError):
+    except PermissionError:
+        # kill(pid, 0) returning EPERM establishes existence, not signal access.
+        alive = True
+    except (KeyError, TypeError):
         report.update(state='unknown', message='Cannot establish runtime process state')
         return report
     fresh = time.monotonic() < state.get('lease', 0)
@@ -156,6 +164,9 @@ def start(path, foreground=False):
         return main(['--config', str(path.resolve()), 'launch', '--tunnel', data['interface'],
                      '--interface', data.get('physical_interface','en0')])
     if backend == 'mac-routes':
+        if not foreground:
+            from .device_service import control
+            return control(path, 'start')
         from .macos import main
         return main(['--config', str(path.resolve()), 'run', '--tunnel', data['interface'],
                      '--interface', data.get('physical_interface','en0')])

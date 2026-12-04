@@ -9,9 +9,25 @@ See the backend documents for exact limits and test evidence. The milestones bel
 remain the broader roadmap, not a claim that every item has been completed.
 
 Browser mode now has a user launchd service, optional login startup, and VPN
-service-identity tracking. Next: privileged device lifecycle, Homebrew tap and
+service-identity tracking. A protected device-service implementation now exists
+(see device-service.md), with runtime packaging and live validation outstanding.
+Next: finish that lifecycle, Homebrew tap and
 versioned release artifacts, upgrade/uninstall checks, and remaining IPv6 work.
 Real logout/login and broad reconnect testing remain release acceptance work.
+
+### Release order (agreed)
+
+1. Finish the end-to-end lifecycle, including privileged device operation and
+   clean stop/uninstall. Keep protocol compatibility testing for the release sweep.
+2. Run platform, reconnect, recovery, and differential VPN protocol acceptance tests.
+3. Before configuring/publishing the Homebrew tap, add release-only security
+   tooling: Bandit for Python source, pip-audit for packaged Python dependencies,
+   and ClamAV for the actual release artifacts. Review findings and retain reports
+   with tool/database versions, scan dates, commit IDs and artifact SHA-256 hashes.
+   Scanners are development/release tools, not runtime dependencies. A passing
+   scan is not certification that software is secure or malware-free.
+4. Prepare and validate the Homebrew tap against the reviewed release artifacts;
+   repeat artifact scans if packaging changes those artifacts, then publish.
 
 ## Milestone 1: configuration prototype (implemented)
 

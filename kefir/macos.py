@@ -18,10 +18,15 @@ from .session import fingerprint
 from .macos_trial import command, route, owned_route, ROUTE
 
 RUNTIME = Path('/var/run/kefir-macos')
+PUBLIC_STATUS = None
+WATCHDOG_COMMAND = None
 
 
 def policy(path):
-    data = config.read(path)
+    return validate_policy(config.read(path))
+
+
+def validate_policy(data):
     if data['mode'] != 'device' or data['routing'] != 'listed-direct':
         raise ValueError('Mac companion requires device mode and listed-direct routing')
     if data['on_disconnect'] != 'direct':
@@ -52,7 +57,7 @@ for host in json.load(sys.stdin):
  except ValueError:
   out[host]=sorted({x[4][0] for x in socket.getaddrinfo(host,443,socket.AF_INET,socket.SOCK_STREAM)})
 print(json.dumps(out))'''
-    result = subprocess.run([sys.executable, '-c', code], input=json.dumps(sites),
+    result = subprocess.run([sys.executable, '-I', '-S', '-c', code], input=json.dumps(sites),
                             text=True, capture_output=True, timeout=15)
     if result.returncode:
         raise ValueError('A hostname could not be resolved; exceptions will be removed until resolution succeeds')
@@ -99,6 +104,18 @@ def save(directory, state):
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(tmp, directory / 'state.json')
+    if PUBLIC_STATUS is not None:
+        # Publish observations without destination lists or DNS mappings. The
+        # root-owned journal remains authoritative for cleanup and ownership.
+        public = {key: state[key] for key in ('phase', 'lease', 'pid', 'config_path', 'policy_hash') if key in state}
+        public['routes'] = ['pending'] if state.get('routes') else []
+        public['message'] = {'running':'Active', 'paused':'Exceptions paused; inspect administrator logs',
+                             'stopped':'Owned routes removed'}.get(state['phase'], state['phase'])
+        temporary = PUBLIC_STATUS.with_suffix('.tmp')
+        with temporary.open('w') as stream:
+            json.dump(public, stream)
+        temporary.chmod(0o644)
+        temporary.replace(PUBLIC_STATUS)
 
 
 @contextmanager
@@ -210,13 +227,14 @@ def watchdog():
         time.sleep(1)
 
 
-def run(path, interface, expected_tunnel, duration=None):
+def run(path, interface, expected_tunnel, duration=None, policy_loader=None):
     runtime()
     if not re.fullmatch(r'en[0-9]+', interface):
         raise ValueError('Physical interface must be en0, en1, etc.')
     if not re.fullmatch(r'utun[0-9]+', expected_tunnel):
         raise ValueError('Supply the current VPN interface, such as --tunnel utun10')
-    initial = policy(path)
+    load_policy = policy_loader or (lambda: policy(path))
+    initial = load_policy()
     from .connection import PinnedVPN
     connection = PinnedVPN(initial['vpn_service']) if initial.get('vpn_service') else None
     fd = lock_owner()
@@ -233,7 +251,7 @@ def run(path, interface, expected_tunnel, duration=None):
                      mapping={}, message='Preparing', pid=os.getpid(), config_path=str(path.resolve()))
         save(RUNTIME, state)
         log = (RUNTIME / 'watchdog.log').open('a')
-        child = subprocess.Popen([sys.executable, '-m', 'kefir.macos', '_watchdog'],
+        child = subprocess.Popen(WATCHDOG_COMMAND or [sys.executable, '-m', 'kefir.macos', '_watchdog'],
                                  cwd=Path(__file__).resolve().parents[1], start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log, pass_fds=(fd,))
         until = time.monotonic() + 5
@@ -252,7 +270,7 @@ def run(path, interface, expected_tunnel, duration=None):
                 raise RuntimeError('Watchdog exited; stopping')
             message = 'Active'
             try:
-                data = policy(path)
+                data = load_policy()
                 mapping = dns.update(data['sites'])
                 if connection:
                     links = connection()

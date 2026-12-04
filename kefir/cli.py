@@ -177,6 +177,9 @@ def main(argv=None):
             sub.add_argument('--foreground', action='store_true', help='Use the legacy foreground runner')
     startup = subs.add_parser('startup', help='Manage per-user browser login startup')
     startup.add_argument('action', choices=('enable','disable','status'))
+    device = subs.add_parser('device-service', help='Install/remove the experimental protected macOS device helper')
+    device.add_argument('action', choices=('install','uninstall'))
+    device.add_argument('--python', type=Path, help='Protected root-owned Python >=3.11 runtime (required for install)')
     why = subs.add_parser('explain', help='Explain a hostname/IP policy without claiming actual traffic measurement')
     why.add_argument('target')
     why.add_argument('--json', action='store_true')
@@ -230,8 +233,19 @@ def main(argv=None):
         elif args.command == 'start':
             from .experience import start
             return start(args.config, args.foreground)
+        elif args.command == 'device-service':
+            from . import device_service
+            if args.action == 'uninstall':
+                return device_service.uninstall(args.config)
+            if args.python is None:
+                raise ValueError('Installation requires --python pointing to a protected root-owned Python >=3.11 runtime')
+            return device_service.install(args.config, args.python)
         elif args.command in ('stop','restart','open','startup'):
             from . import service
+            from . import device_service
+            if args.command in ('stop','restart') and device_service.matches(args.config):
+                device_service.control(args.config, 'stop')
+                return device_service.control(args.config, 'start') if args.command == 'restart' else 0
             if args.command == 'stop':
                 return service.stop(args.config)
             if args.command == 'restart':
