@@ -12,7 +12,7 @@ This is a practical coverage target, not a measured market-share ranking:
 | Family | First macOS client target | Current Kefir evidence |
 | --- | --- | --- |
 | WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Official WireGuard 1.0.16: service discovery, VPN exit, browser routing and the protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
-| OpenVPN | OpenVPN Connect using Network Extension | Connect 3.9.1: service discovery, VPN exit and browser routing passed; protected device lifecycle remains pending. |
+| OpenVPN | OpenVPN Connect using Network Extension | Connect 3.9.1: service discovery, browser routing and protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. |
 | IKEv2/IPsec | macOS built-in VPN client | Planned; no Kefir live client-compatibility claim yet. |
 
 The [official WireGuard installation page](https://www.wireguard.com/install/)
@@ -85,4 +85,10 @@ removal/restoration and blocked new proxied requests after proxy shutdown.
 These observations cover the temporary proxy test, not browser DoH interception
 or background reconnect behavior. No system routes, system proxy, normal browser
 profile or VPN configuration were changed by the test. A separate empty device
-policy was prepared; the privileged lifecycle/crash test awaits interactive sudo.
+policy was prepared. The user then ran the privileged device test with `--crash`:
+protected installation/start, ordinary-user add/status/remove, actual direct/VPN
+paths, independent watchdog recovery after SIGKILL, launchd restart, stop and
+uninstall all passed. Output ended with `DEVICE SERVICE TEST PASSED`. The helper
+directory and LaunchDaemon plist were independently verified absent afterward.
+This establishes the tested lifecycle on OpenVPN Connect 3.9.1, not every OpenVPN
+client. Boot, sleep/wake, IPv6 and native macOS IKEv2 acceptance remain pending.
