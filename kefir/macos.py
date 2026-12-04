@@ -1,4 +1,4 @@
-"""Experimental foreground macOS direct-exception companion, IPv4 only."""
+"""Experimental macOS direct exceptions with opt-in dual-stack host routes."""
 import argparse
 from contextlib import contextmanager
 import fcntl
@@ -15,7 +15,7 @@ import time
 
 from . import config
 from .session import fingerprint
-from .macos_trial import command, route, owned_route, ROUTE
+from .macos_trial import command, route, owned_route, same_address, ROUTE
 
 RUNTIME = Path('/var/run/kefir-macos')
 PUBLIC_STATUS = None
@@ -40,12 +40,12 @@ def validate_policy(data):
             network = ipaddress.ip_network(item)
         except ValueError:
             continue
-        if network.version != 4 or network.prefixlen != 32 or not network.network_address.is_global:
-            raise ValueError('Only public IPv4 host addresses and explicit hostnames are supported')
+        if (network.version != 4 and not data.get('dual_stack')) or network.prefixlen != network.max_prefixlen or not network.network_address.is_global or getattr(network.network_address, 'ipv4_mapped', None) is not None:
+            raise ValueError('Only public host addresses in the configured address families and explicit hostnames are supported')
     return data
 
 
-def resolve_sites(sites):
+def resolve_sites(sites, dual_stack=False):
     # Bound DNS work in a separate process so a stuck system resolver cannot
     # indefinitely prevent route cleanup. No shell or arbitrary code from input.
     code = '''import json,socket,sys,ipaddress
@@ -55,9 +55,9 @@ for host in json.load(sys.stdin):
   ip=ipaddress.ip_network(host).network_address
   out[host]=[str(ip)]
  except ValueError:
-  out[host]=sorted({x[4][0] for x in socket.getaddrinfo(host,443,socket.AF_INET,socket.SOCK_STREAM)})
+  out[host]=sorted({x[4][0] for x in socket.getaddrinfo(host,443,(socket.AF_UNSPEC if sys.argv[1]=='dual' else socket.AF_INET),socket.SOCK_STREAM)})
 print(json.dumps(out))'''
-    result = subprocess.run([sys.executable, '-I', '-S', '-c', code], input=json.dumps(sites),
+    result = subprocess.run([sys.executable, '-I', '-S', '-c', code, 'dual' if dual_stack else 'ipv4'], input=json.dumps(sites),
                             text=True, capture_output=True, timeout=15)
     if result.returncode:
         raise ValueError('A hostname could not be resolved; exceptions will be removed until resolution succeeds')
@@ -65,8 +65,8 @@ print(json.dumps(out))'''
     for addresses in mapping.values():
         for value in addresses:
             address = ipaddress.ip_address(value)
-            if address.version != 4 or not address.is_global:
-                raise ValueError('DNS returned a non-public IPv4 address; refusing direct routing')
+            if (address.version != 4 and not dual_stack) or not address.is_global or getattr(address, 'ipv4_mapped', None) is not None:
+                raise ValueError('DNS returned an unsupported or non-public address; refusing direct routing')
     if len({ip for values in mapping.values() for ip in values}) > 64:
         raise ValueError('Resolved address limit exceeded (64)')
     return mapping
@@ -74,7 +74,8 @@ print(json.dumps(out))'''
 
 class DNSCache:
     """Periodic system-resolver snapshot, not interception of browser DNS."""
-    def __init__(self):
+    def __init__(self, dual_stack=False):
+        self.dual_stack = dual_stack
         self.sites = None
         self.mapping = {}
         self.refreshed = 0
@@ -83,7 +84,7 @@ class DNSCache:
     def update(self, sites):
         if sites != self.sites or time.monotonic()-self.refreshed >= 60:
             try:
-                self.mapping = resolve_sites(sites)
+                self.mapping = resolve_sites(sites, True) if self.dual_stack else resolve_sites(sites)
             except (ValueError, OSError, subprocess.SubprocessError):
                 self.invalidate()
                 raise
@@ -134,6 +135,20 @@ def current_route(ip):
         raise
 
 
+def physical_ipv6_gateway(interface):
+    observed = route('default', interface, family=6)
+    if observed.get('interface') != interface:
+        raise ValueError('No physical IPv6 default route on the selected interface')
+    value = observed.get('gateway', '')
+    base, _, scope = value.partition('%')
+    address = ipaddress.IPv6Address(base)
+    if address.is_multicast or address.is_unspecified or address.is_loopback or address.ipv4_mapped:
+        raise ValueError('Invalid physical IPv6 gateway')
+    if scope and scope != interface:
+        raise ValueError('IPv6 gateway belongs to a different interface')
+    return str(address) + ('%'+interface if address.is_link_local else '')
+
+
 class Routes:
     def __init__(self, directory, state):
         self.directory, self.state = directory, state
@@ -142,8 +157,8 @@ class Routes:
         record = self.state['routes'][ip]
         current = current_route(ip)
         if owned_route(current, record):
-            command([ROUTE, '-n', 'delete', '-host', ip, record['gateway']])
-        elif current.get('gateway') == record['gateway']:
+            command([ROUTE, '-n', 'delete', *(['-inet6'] if ':' in ip else []), '-host', ip, record['gateway']])
+        elif same_address(current.get('gateway'), record['gateway']):
             raise RuntimeError(f'Route ownership changed for {ip}; refusing removal')
         del self.state['routes'][ip]
         save(self.directory, self.state)
@@ -158,9 +173,13 @@ class Routes:
         if errors:
             raise RuntimeError('Some routes need recovery: ' + '; '.join(errors))
 
-    def reconcile(self, addresses, gateway, interface, tunnel):
+    def reconcile(self, addresses, gateway, interface, tunnel, gateway6=None):
+        def next_hop(ip):
+            return gateway6 if ':' in ip else gateway
+        if any(':' in ip for ip in addresses) and not gateway6:
+            raise ValueError('A verified physical IPv6 gateway is required')
         for ip, old in list(self.state['routes'].items()):
-            if ip not in addresses or old['gateway'] != gateway or old['interface'] != interface:
+            if ip not in addresses or old['gateway'] != next_hop(ip) or old['interface'] != interface:
                 self.remove(ip)
         for ip in sorted(addresses):
             current = current_route(ip)
@@ -169,13 +188,13 @@ class Routes:
                     continue
                 self.remove(ip)
                 current = current_route(ip)
-            if current.get('interface') != tunnel or (current.get('destination') == ip and 'STATIC' in current.get('flags', '')):
+            if current.get('interface') != tunnel or (same_address(current.get('destination'), ip) and 'STATIC' in current.get('flags', '')):
                 raise ValueError(f'{ip} has a conflicting route or bypasses the selected VPN; refusing adoption')
-            record = dict(target_ip=ip, gateway=gateway, interface=interface)
+            record = dict(target_ip=ip, gateway=next_hop(ip), interface=interface)
             # Durable intent before mutation also covers a crash after route add.
             self.state['routes'][ip] = record
             save(self.directory, self.state)
-            command([ROUTE, '-n', 'add', '-host', ip, gateway])
+            command([ROUTE, '-n', 'add', *(['-inet6'] if ':' in ip else []), '-host', ip, next_hop(ip)])
             if not owned_route(current_route(ip), record):
                 raise RuntimeError(f'Could not verify installed route for {ip}')
 
@@ -259,8 +278,8 @@ def run(path, interface, expected_tunnel, duration=None, policy_loader=None):
             if child.poll() is not None or time.monotonic() > until:
                 raise RuntimeError('Watchdog failed to start')
             time.sleep(.05)
-        print('Mac companion running. IPv4 direct exceptions only; no kill switch. Ctrl-C restores owned routes.', flush=True)
-        dns = DNSCache()
+        print('Mac companion running; no kill switch. Ctrl-C restores owned routes.', flush=True)
+        dns = DNSCache(initial.get('dual_stack', False))
         mapping = {}
         finish = time.monotonic() + duration if duration else None
         while True:
@@ -271,6 +290,8 @@ def run(path, interface, expected_tunnel, duration=None, policy_loader=None):
             message = 'Active'
             try:
                 data = load_policy()
+                if data.get('dual_stack', False) != dns.dual_stack:
+                    dns = DNSCache(data.get('dual_stack', False))
                 mapping = dns.update(data['sites'])
                 if connection:
                     links = connection()
@@ -282,8 +303,13 @@ def run(path, interface, expected_tunnel, duration=None, policy_loader=None):
                 gateway = route('default', interface).get('gateway', '')
                 ipaddress.IPv4Address(gateway)
                 addresses = {ip for values in mapping.values() for ip in values}
+                gateway6 = None
+                if any(':' in ip for ip in addresses):
+                    gateway6 = physical_ipv6_gateway(interface)
+                    if route('default', family=6).get('interface') != expected_tunnel:
+                        raise ValueError('Selected VPN does not own the IPv6 default route')
             except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
-                addresses, gateway, tunnel = set(), '', expected_tunnel
+                addresses, gateway, gateway6, tunnel = set(), '', None, expected_tunnel
                 message = f'Paused: {exc}'
                 dns.invalidate()
             with transaction(RUNTIME):
@@ -291,13 +317,13 @@ def run(path, interface, expected_tunnel, duration=None, policy_loader=None):
                 if state['phase'] in ('stopped', 'recovering') or time.monotonic() > state['lease']:
                     raise RuntimeError('Watchdog lease expired; stopping')
                 manager = Routes(RUNTIME, state)
-                manager.reconcile(addresses, gateway, interface, tunnel)
+                manager.reconcile(addresses, gateway, interface, tunnel, gateway6)
                 state.update(phase='running' if message == 'Active' else 'paused',
                              mapping=mapping if addresses else {}, dns_generation=dns.generation,
                              policy_hash=fingerprint(data) if message == 'Active' else None,
                              message=message, lease=time.monotonic()+45)
                 save(RUNTIME, state)
-            print(f'{message}; {len(addresses)} direct IPv4 addresses', flush=True)
+            print(f'{message}; {len(addresses)} direct addresses', flush=True)
             time.sleep(5)
     finally:
         try:
@@ -349,8 +375,8 @@ def main(argv=None):
                                               on_disconnect='direct', subdomains=False, autostart=False, sites=[]))
         elif args.action == 'plan':
             data = policy(args.config)
-            print(json.dumps({'mapping': resolve_sites(data['sites']), 'network_changed': False,
-                              'ipv6': 'unmanaged', 'disconnect': 'no kill switch'}, indent=2))
+            print(json.dumps({'mapping': resolve_sites(data['sites'], data.get('dual_stack', False)), 'network_changed': False,
+                              'ipv6': 'experimental direct exceptions' if data.get('dual_stack') else 'unmanaged', 'disconnect': 'no kill switch'}, indent=2))
         elif args.action == 'run':
             def stop(signum, frame):
                 raise KeyboardInterrupt

@@ -36,8 +36,10 @@ def parse_route(output):
             if ":" in line for k, v in [line.split(":", 1)]}
 
 
-def route(address, interface=None):
+def route(address, interface=None, family=None):
     args = [ROUTE, "-n", "get"]
+    if family == 6 or ':' in address:
+        args += ['-inet6']
     if interface:
         args += ["-ifscope", interface]
     return parse_route(command(args + [address]))
@@ -66,10 +68,17 @@ def source_ip(host, address=None):
     return str(address)
 
 
+def same_address(left, right):
+    try:
+        return ipaddress.ip_address(left) == ipaddress.ip_address(right)
+    except (ValueError, TypeError):
+        return left == right
+
+
 def owned_route(current, state):
     flags = set(current.get("flags", "").strip("<>").split(","))
-    return (current.get("destination") == state["target_ip"]
-            and current.get("gateway") == state["gateway"]
+    return (same_address(current.get("destination"), state["target_ip"])
+            and same_address(current.get("gateway"), state["gateway"])
             and current.get("interface") == state["interface"]
             and {"HOST", "STATIC", "GATEWAY"} <= flags)
 
@@ -84,7 +93,7 @@ def cleanup(directory):
         current = route(state["target_ip"])
         if owned_route(current, state):
             command([ROUTE, "-n", "delete", "-host", state["target_ip"], state["gateway"]])
-        elif current.get("gateway") == state["gateway"]:
+        elif same_address(current.get("gateway"), state["gateway"]):
             raise RuntimeError("Test route ownership is unclear; refusing to delete a changed route")
         (directory / "cleaned").touch(mode=0o600)
 

@@ -10,7 +10,7 @@ from . import config, presets, session
 from .ipv6 import coverage
 
 
-def setup_mac(path, env, country=None):
+def setup_mac(path, env, country=None, dual_stack=False):
     from .cli import yes, show_preset
     if os.geteuid() == 0:
         raise ValueError('Run kefir setup without sudo; device installation requests administrator authentication when needed')
@@ -25,13 +25,13 @@ def setup_mac(path, env, country=None):
         raise ValueError('Connect your VPN first. Kefir could not identify one VPN default and one physical default route; no configuration changed.')
     if not yes(f'Use the current VPN connection ({tunnel}) over {physical}?'):
         return
-    print('Browser mode covers domains/subdomains in a separate Chrome profile, including Secure DNS configurations.\nDevice mode covers explicit IPv4 exceptions across apps, but has no kill switch or IPv6 management.')
+    print('Browser mode covers domains/subdomains in a separate Chrome profile, including Secure DNS configurations.\nDevice mode defaults to IPv4 exceptions across apps with no kill switch. Experimental IPv6 requires --dual-stack.')
     browser = yes('Manage browser traffic with hostname/subdomain rules?')
     if browser and not env.get('chrome_available', False):
         raise ValueError('Browser mode currently requires Google Chrome in /Applications; no configuration changed')
     if not env.get('vpn_service'):
         raise ValueError('Cannot verify the current VPN service identity. Run setup from your normal terminal with the VPN connected; no configuration changed.')
-    if not browser and not yes('Use experimental IPv4 device exceptions with no kill switch?', False):
+    if not browser and not yes('Use experimental device exceptions with no kill switch?', False):
         return
     data = dict(previous or {}, schema=1, mode='device', interface=tunnel,
                 physical_interface=physical, backend='mac-browser' if browser else 'mac-routes',
@@ -46,6 +46,9 @@ def setup_mac(path, env, country=None):
     if country:
         show_preset(country)
         data = presets.attach(data, country)
+    if dual_stack:
+        data['dual_stack'] = True
+        print('Experimental dual-stack mode: device exceptions require a working IPv6 VPN default and physical IPv6 gateway; otherwise exceptions pause.')
     data = config.validate(data)
     from .onboarding import check_change
     check_change(path, data)
@@ -67,7 +70,7 @@ def status(path):
     report = dict(schema=1, backend=backend, config_path=str(path.resolve()),
                   configured=True, state='not_running', routing=data['routing'],
                   destination_count=len(presets.effective_sites(data)), autostart_installed=False,
-                  connectivity_verified=False, runtime=None, address_families=coverage(backend))
+                  connectivity_verified=False, runtime=None, address_families=coverage(backend, data.get('dual_stack', False)))
     if backend == 'mac-browser':
         from .service import installed
         report['autostart_installed'] = installed(path)
@@ -161,12 +164,12 @@ def explain(path, value):
         ipv6_literal = ipaddress.ip_address(host).version == 6
     except ValueError:
         ipv6_literal = False
-    if ipv6_literal and data.get('backend') in ('mac-browser', 'mac-routes'):
+    if ipv6_literal and not data.get('dual_stack') and data.get('backend') in ('mac-browser', 'mac-routes'):
         destination = 'unsupported' if data['backend'] == 'mac-browser' else 'unmanaged'
     return dict(schema=1, target=host, configured_path=destination, matched_rules=selected,
                 backend=data.get('backend','unselected'), runtime=status(path)['state'],
                 actual_path_verified=False,
-                address_families=coverage(data.get('backend','unselected')),
+                address_families=coverage(data.get('backend','unselected'), data.get('dual_stack', False)),
                 note='Policy explanation, not a packet-path measurement. Browser changes affect new proxied connections; device domains depend on the resolver snapshot.')
 
 

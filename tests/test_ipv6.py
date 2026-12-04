@@ -11,8 +11,11 @@ class IPv6Tests(unittest.TestCase):
 
     def test_native_public_ipv6_requires_all_three_addresses(self):
         self.assertTrue(classify('2606:4700::1111\n2606:4700::1001\n2001:4860::8888\n')['ipv6_connectivity_verified'])
-        for local in ('fe80::1', '::1', 'fd00::1', '::ffff:8.8.8.8'):
+        for local in ('fe80::1', '::1', '::ffff:8.8.8.8'):
             self.assertFalse(classify(f'2606:4700::1111\n2606:4700::1001\n{local}\n')['ipv6_connectivity_verified'])
+
+    def test_ula_tunnel_source_is_real_ipv6_not_ipv4_mapping(self):
+        self.assertTrue(classify('2606:4700::1111\n2606:4700::1001\nfd42:78::3\n')['ipv6_connectivity_verified'])
 
     def test_invalid_endpoint_body_rejected(self):
         for output in ('error\n::1\n::1', '8.8.8.8', '8.8.8.8\n::1\n::1\nextra'):

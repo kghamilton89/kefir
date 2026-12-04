@@ -135,6 +135,9 @@ records individual event evidence; its existence is not a live acceptance pass.
 On macOS, `kefir doctor --ipv6` optionally probes IPv6 HTTPS connectivity and
 checks the actual connection addresses; an IPv4-mapped result does not count as
 IPv6. It changes no network settings. `status` and `explain` include address-family
-coverage: device exceptions manage IPv4 only, while the browser proxy uses IPv4
-for proxied hostnames and cannot connect to IPv6-only destinations. IPv6 device
-traffic follows the existing macOS/VPN configuration.
+coverage: by default device exceptions manage IPv4 only and the browser proxy uses IPv4.
+`kefir setup --dual-stack` opts into experimental IPv6 host routing and bound
+browser sockets. Device IPv6 exceptions require the selected VPN's IPv6 default
+and a physical IPv6 gateway; missing prerequisites pause the exceptions. This
+option is under acceptance testing and is not a device kill switch. Existing
+configurations retain their IPv4-only behavior.

@@ -21,11 +21,13 @@ def yes(question, default=True):
         print("Please enter yes or no.")
 
 
-def setup(path, country=None):
+def setup(path, country=None, dual_stack=False):
     env = inspect()
     if env['system'] == 'Darwin':
         from .experience import setup_mac
-        return setup_mac(path, env, country)
+        return setup_mac(path, env, country, dual_stack)
+    if dual_stack:
+        raise ValueError('The experimental dual-stack option currently requires macOS')
     print(f"Kefir {__version__} — configuration preview\nDetected: {env['system']}")
     print("This alpha saves your choices. It does not change routing, DNS, or firewall rules.")
     if path.exists() and not yes("Replace setup choices? Your site list will be kept.", False):
@@ -168,7 +170,9 @@ def main(argv=None):
     subs = parser.add_subparsers(dest="command")
     subs.add_parser("mac", help="Experimental macOS direct-exception companion; run kefir mac --help")
     subs.add_parser("browser", help="Experimental hostname-aware browser proxy; run kefir browser --help")
-    subs.add_parser("setup").add_argument("--preset", metavar="COUNTRY", help="Preview a country preset during setup")
+    setup_parser = subs.add_parser("setup")
+    setup_parser.add_argument("--preset", metavar="COUNTRY", help="Preview a country preset during setup")
+    setup_parser.add_argument('--dual-stack', action='store_true', help='Opt into experimental IPv4/IPv6 routing (requires IPv6 on VPN and direct paths)')
     subs.add_parser('uninstall', help='Remove the selected background service, preserving your policy and VPN')
     for name in ("list", "status", "doctor", "plan", "apply", "start", "stop", "restart", "open"):
         sub = subs.add_parser(name)
@@ -225,7 +229,7 @@ def main(argv=None):
         if args.command is None:
             return 0
         if args.command == "setup":
-            setup(args.config, getattr(args, "preset", None))
+            setup(args.config, getattr(args, "preset", None), args.dual_stack)
         elif args.command == "preset":
             manage_preset(args)
         elif args.command == "doctor":

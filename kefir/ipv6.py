@@ -3,7 +3,10 @@ import ipaddress
 import subprocess
 
 
-def coverage(backend):
+def coverage(backend, dual_stack=False):
+    if dual_stack and backend in ('mac-routes', 'mac-browser'):
+        return dict(ipv4='enabled', ipv6='experimental',
+                    note='Dual-stack enabled. Device exceptions require verified VPN and physical IPv6 paths; browser sockets stay bound to their selected interface. No kill switch for other device traffic.')
     if backend == 'mac-routes':
         return dict(ipv4='direct exceptions', ipv6='unmanaged',
                     note='IPv6 follows macOS/VPN routing. A domain exception applies only to its resolved IPv4 addresses.')
@@ -13,10 +16,11 @@ def coverage(backend):
     return dict(ipv4='backend-dependent', ipv6='backend-dependent')
 
 
-def native_ipv6(value):
+def native_ipv6(value, require_global=True):
     try:
         address = ipaddress.ip_address(value)
-        return address.version == 6 and address.ipv4_mapped is None and address.is_global
+        return (address.version == 6 and address.ipv4_mapped is None
+                and (address.is_global if require_global else not (address.is_unspecified or address.is_loopback or address.is_link_local or address.is_multicast)))
     except ValueError:
         return False
 
@@ -27,7 +31,7 @@ def classify(text):
     if len(lines) != 3:
         raise ValueError('Unexpected IPv6 probe response')
     exit_ip, remote, local = (str(ipaddress.ip_address(x.strip())) for x in lines)
-    verified = all(native_ipv6(x) for x in (exit_ip, remote, local))
+    verified = native_ipv6(exit_ip) and native_ipv6(remote) and native_ipv6(local, require_global=False)
     return dict(exit_ip=exit_ip, remote_ip=remote, local_ip=local,
                 ipv6_connectivity_verified=verified,
                 result='native_ipv6_observed' if verified else 'ipv6_not_established')

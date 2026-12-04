@@ -1,4 +1,4 @@
-"""Experimental macOS hostname-aware SOCKS5 browser proxy (IPv4 TCP only)."""
+"""Experimental macOS hostname-aware SOCKS5 proxy with opt-in dual-stack TCP."""
 import argparse
 import ipaddress
 import json
@@ -20,6 +20,7 @@ from . import session
 from .presets import effective_sites, SERVICES
 
 IP_BOUND_IF = 25  # macOS SDK netinet/in.h
+IPV6_BOUND_IF = 125  # macOS SDK netinet6/in6.h
 
 
 def hostname(value):
@@ -76,20 +77,24 @@ def recv_exact(sock, size):
     return result
 
 
-def connect_bound(host, port, interface, index):
+def connect_bound(host, port, interface, index, dual_stack=False):
     if socket.if_nametoindex(interface) != index:
         raise OSError('Interface identity changed; restart after verifying the tunnel')
-    records = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+    records = socket.getaddrinfo(host, port, socket.AF_UNSPEC if dual_stack else socket.AF_INET, socket.SOCK_STREAM)
     addresses = sorted({x[4][0] for x in records})
-    if not addresses or any(not ipaddress.ip_address(ip).is_global for ip in addresses):
-        raise ValueError('Only public IPv4 destinations are allowed')
+    if not addresses or any(not ipaddress.ip_address(ip).is_global or getattr(ipaddress.ip_address(ip), 'ipv4_mapped', None) is not None for ip in addresses):
+        raise ValueError('Only public, non-mapped destination addresses are allowed')
     # Bound attempts and DNS answer fanout; no unbound fallback under any error.
     last = None
     for ip in addresses[:4]:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        family = socket.AF_INET6 if ':' in ip else socket.AF_INET
+        if family == socket.AF_INET6 and not dual_stack:
+            raise ValueError('IPv6 is not enabled')
+        sock = socket.socket(family, socket.SOCK_STREAM)
         try:
             sock.settimeout(5)
-            sock.setsockopt(socket.IPPROTO_IP, IP_BOUND_IF, index)
+            sock.setsockopt(socket.IPPROTO_IPV6 if family == socket.AF_INET6 else socket.IPPROTO_IP,
+                            IPV6_BOUND_IF if family == socket.AF_INET6 else IP_BOUND_IF, index)
             sock.connect((ip, port))
             return sock
         except OSError as exc:
@@ -159,18 +164,23 @@ class Handler(socketserver.BaseRequestHandler):
                 host = hostname(recv_exact(client, length).decode('ascii'))
             elif kind == 1:
                 host = socket.inet_ntoa(recv_exact(client, 4))
+            elif kind == 4:
+                host = socket.inet_ntop(socket.AF_INET6, recv_exact(client, 16))
             else:
-                raise ValueError('IPv6 literal destinations are unsupported')
+                raise ValueError('Unsupported SOCKS address type')
             port = struct.unpack('!H', recv_exact(client, 2))[0]
             if port not in (80, 443):
                 raise ValueError('Browser proxy supports destination ports 80 and 443 only')
             data = read_policy(self.server.path)
             if hasattr(self.server, 'note_policy'):
                 self.server.note_policy(data)
+            if ':' in host and not data.get('dual_stack'):
+                raise ValueError('IPv6 literal destinations require dual-stack mode')
             chosen = decision(host, data)
             interface, index = (self.server.route_choice(chosen) if hasattr(self.server,'route_choice')
                                 else self.server.interfaces[chosen])
-            upstream = connect_bound(host, port, interface, index)
+            upstream = (connect_bound(host, port, interface, index, dual_stack=True) if data.get('dual_stack')
+                        else connect_bound(host, port, interface, index))
             client.sendall(b'\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00')
             negotiated = False
             relay(client, upstream)

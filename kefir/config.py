@@ -51,6 +51,10 @@ def validate(data):
     if not isinstance(sites, list) or not all(isinstance(x, str) for x in sites):
         raise ValueError("sites must be a list of domains or IP/CIDRs")
     data = dict(data)
+    if type(data.get('dual_stack', False)) is not bool:
+        raise ValueError('dual_stack must be a boolean')
+    if data.get('dual_stack') and data.get('backend') not in ('mac-routes', 'mac-browser'):
+        raise ValueError('dual_stack requires a configured macOS backend')
     if 'vpn_service' in data:
         import uuid
         identity = data['vpn_service']
@@ -77,8 +81,8 @@ def validate(data):
             for item in data['sites']:
                 if '/' in item:
                     network = ipaddress.ip_network(item)
-                    if network.version != 4 or network.prefixlen != 32 or not network.network_address.is_global:
-                        raise ValueError('Mac device exceptions accept only public IPv4 hosts or explicit hostnames')
+                    if (network.version != 4 and not data.get('dual_stack')) or network.prefixlen != network.max_prefixlen or not network.network_address.is_global or getattr(network.network_address, 'ipv4_mapped', None) is not None:
+                        raise ValueError('Mac device exceptions accept public host addresses in the configured address families or explicit hostnames')
     presets = data.get("presets", {})
     if not isinstance(presets, dict):
         raise ValueError("presets must be an object")
