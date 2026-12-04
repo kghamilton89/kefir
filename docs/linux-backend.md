@@ -1,76 +1,73 @@
-# Experimental Linux backend
+# Use Kefir on Linux
 
-This is a foreground routing backend for a separately configured, connected
-AmneziaWG or WireGuard interface. It is not automatic integration with the Amnezia
-desktop application. macOS routing, server mode, router firmware adapters, boot
-integration, and automatic tunnel creation are not implemented.
+Linux mode routes a computer or gateway through a standalone WireGuard or
+AmneziaWG tunnel. It is an advanced, experimental foreground mode—not the Mac
+background-helper workflow.
 
-## Prerequisites
+## Before you start
 
-- Linux with root access, Python 3.11+, iproute2 (including ss), nftables, ping,
-  and dnsmasq built with nftset support; awg or wg must control the tunnel.
-- A standalone tunnel with one peer whose AllowedIPs include 0.0.0.0/0 and,
-  when the tunnel has IPv6, ::/0. Use Table=off with awg-quick/wg-quick so the
-  tunnel manager does not install default or policy routes.
-- A policy created with `kefir setup` pointing at that interface.
-- No competing policy-routing or packet-mark manager. Kefir refuses detected
-  conflicts rather than assuming it can coexist with them.
+You need:
 
-## Run and stop
+- Root access and Python 3.11 or newer.
+- `ip`, `ss`, `nft`, `ping`, and `dnsmasq` built with `nftset` support.
+- `wg` or `awg` controlling a connected standalone tunnel.
+- One tunnel peer with `AllowedIPs = 0.0.0.0/0`, plus `::/0` if it carries IPv6.
+- `Table = off` in the standalone tunnel configuration so the tunnel manager does
+  not also install default or policy routes.
 
-Use an absolute configuration path so sudo does not select root's configuration:
+Kefir refuses detected conflicts with other policy-routing or packet-mark
+managers. System tools must be root-owned, executable, and installed under trusted
+system directories. Tools in your personal `PATH` are not used for privileged work.
+
+## Configure and run
+
+[Install Kefir](../README.md#install), connect the standalone tunnel, then run
+`kefir setup`. Choose device or gateway, enter the tunnel interface, and choose
+which direction your destination list should use.
+
+Start with your actual installation and configuration paths:
 
 ```sh
-sudo /absolute/path/to/venv/bin/kefir --config /absolute/path/to/config.json run \
+sudo /absolute/path/to/kefir/.venv/bin/kefir \
+  --config /absolute/path/to/config.json run \
   --experimental --managed-tunnel \
   --dns-direct 9.9.9.9 --dns-vpn 1.1.1.1 --probe 1.1.1.1
 ```
 
-The probe must answer ICMP through the tunnel. Add `--probe6` with a reachable
-IPv6 address to enable protected IPv6. Without it, protected IPv6 follows the
-configured disconnect behavior: blocked for `block`, direct for `direct`.
-DNS upstreams must be distinct. Selected-domain lookups use the corresponding
-upstream; protected DNS upstream traffic uses the tunnel.
+The probe address must answer ICMP through the tunnel. To enable protected IPv6,
+add `--probe6` with a reachable IPv6 address. Without that probe, protected IPv6
+follows the disconnect choice saved in setup: blocked or direct fallback.
 
-For gateway policies, specify each LAN interface with `--lan`. IPv4 and IPv6
-forwarding must already be enabled. Kefir marks forwarded traffic and applies
-masquerading on tunnel egress. Connected local networks, tunnel transport, and
-detected established SSH management peers bypass the tunnel policy. Additional
-management destinations can be preserved with repeated `--bypass CIDR` options.
+For gateway mode, specify each LAN interface with `--lan INTERFACE`. IPv4 and
+IPv6 forwarding must already be enabled. Use `--bypass CIDR` for additional
+management destinations that should stay direct.
 
-Ctrl-C or SIGTERM restores the original network behavior. This intentionally
-removes Kefir's protection. Changes to saved destination lists require a restart;
-the running process uses a policy snapshot. Saved autostart choices do not install
-a service. `status` describes configuration, not live backend health.
+## Edit the list and stop
 
-## Failures and recovery
+Use `kefir add`, `kefir remove`, and [country presets](presets.md) against the same
+configuration file. **Restart the Linux process after list edits**; it uses the
+list loaded at startup.
 
-Kefir checks tunnel connectivity periodically. In blocking mode, protected traffic
-must not leave through another interface; a runtime fault retains the blocking
-rules and recovery journal. In direct-fallback mode, a failed probe removes the
-tunnel route. Detection is periodic, and retry probes briefly reinstall the
-tunnel route, so this is not instantaneous or interruption-free failover.
+Ctrl-C or SIGTERM removes Kefir’s owned rules and restores normal networking.
+The Linux backend does not currently install a startup service. `status` is not
+a live Linux tunnel-health monitor.
 
-After a crash, inspect the problem, stop any surviving Kefir process, then run:
+If the process crashes, stop any surviving instance before recovery:
 
 ```sh
-sudo /absolute/path/to/venv/bin/kefir recover --runtime-dir /run/kefir
+sudo /absolute/path/to/kefir/.venv/bin/kefir recover --runtime-dir /run/kefir
 ```
 
-Recovery removes owned rules and restores the original tunnel mark. It restores
-normal networking, including direct access. It refuses to recover a still-running
-instance. The runtime directory must be root-owned and not writable by others.
+Recovery removes owned rules and restores the previous tunnel mark where safe.
+It restores normal networking, including direct access.
 
-## Domain-routing limits
+## DNS and connection limits
 
-Domain classification depends on intercepted ordinary TCP/UDP DNS on port 53.
-Browser DoH, application DNS caches, and existing connections can bypass this
-classification. DNS-derived address sets grow during a run and reset on restart;
-they are not a complete, continuously refreshed inventory of a service's addresses.
-Shared IPs cannot be distinguished by hostname at this routing layer. An exception
-for a shared IP can consequently affect other sites using that IP. The DNS helper
-uses the nobody account; other processes with that UID share its DNS exemption.
+Domain routing uses ordinary DNS on port 53. Browser DoH, cached addresses and
+existing connections can bypass that classification. Shared IP addresses may
+cause other sites to follow the same rule. These lists are not a complete
+inventory of every connection a website or app makes.
 
-Country lists are optional starting points, not censorship-evasion guarantees.
-See [the disposable lab](../lab/README.md) for reproducible packet-path tests.
-Lab coverage does not establish compatibility with a particular deployed server.
+Health checks are periodic, so disconnect handling is not instantaneous. In
+blocking mode, a runtime fault retains protection rules and the recovery journal;
+use recovery deliberately when you want to restore normal routing.

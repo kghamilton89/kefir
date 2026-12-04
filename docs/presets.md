@@ -1,108 +1,89 @@
 # Country presets
 
-Kefir includes 16 offline country profiles. Fifteen offer small, curated starter
-lists of destinations to send through an **already working VPN**. North Korea
-has an information-only connectivity profile. Country names describe the user's
-network context, not the location of a VPN exit server.
+Pick a country to add its websites to your VPN list. You can change the list afterward.
 
-These are not comprehensive or real-time blocklists, and no preset is a verified
-way to evade protocol detection. They do not change AmneziaWG obfuscation parameters,
-select a server, or establish a tunnel. This release still does not apply routing.
+| Country | Code | Websites included |
+| --- | --- | --- |
+| China | `cn` | Google and Gmail, YouTube, Facebook, Instagram, X / Twitter, Telegram, Signal, WhatsApp, Wikipedia, BBC, Deutsche Welle, Proton |
+| Russia | `ru` | YouTube, Instagram, Facebook, X / Twitter, Discord, Signal, Telegram, WhatsApp, BBC, Deutsche Welle, Radio Free Europe / Radio Liberty, Meduza, Proton |
+| Iran | `ir` | YouTube, Instagram, Facebook, X / Twitter, Telegram, Signal, WhatsApp, BBC, Deutsche Welle, Radio Free Europe / Radio Liberty, Proton |
+| North Korea | `kp` | No websites; no installable preset. |
+| Türkiye | `tr` | X / Twitter, YouTube, Instagram, Facebook, Discord, Telegram, Signal, Wikipedia, BBC, Deutsche Welle |
+| Belarus | `by` | YouTube, Telegram, X / Twitter, Discord, Signal, BBC, Deutsche Welle, Radio Free Europe / Radio Liberty |
+| Myanmar | `mm` | Facebook, Instagram, WhatsApp, Signal, Telegram, YouTube, X / Twitter, BBC |
+| Pakistan | `pk` | X / Twitter, YouTube, Facebook, Instagram, WhatsApp, Telegram, Signal, BBC |
+| Vietnam | `vn` | Telegram, Signal, BBC, Deutsche Welle, Wikipedia, Proton |
+| United Arab Emirates | `ae` | WhatsApp, Signal, Telegram, Discord, BBC, Proton |
+| Egypt | `eg` | Signal, WhatsApp, Telegram, BBC, Deutsche Welle, Proton |
+| Saudi Arabia | `sa` | Signal, Telegram, BBC, Deutsche Welle, Wikipedia, Proton |
+| Kazakhstan | `kz` | Signal, Telegram, BBC, Deutsche Welle, Radio Free Europe / Radio Liberty, Proton |
+| United States | `us` | Signal, Proton, Wikipedia |
+| United Kingdom | `gb` | Signal, Proton, Wikipedia |
+| France | `fr` | Signal, Proton, Wikipedia |
 
-## Use
+The USA, UK and France presets use the same optional list: Signal, Proton and
+Wikipedia. Inclusion in a preset does not mean a website is blocked everywhere
+in that country. North Korea currently has no installable list.
+
+## Use a preset
 
 ```sh
 kefir preset list
-kefir preset show china
-kefir setup --preset cn       # New configuration, with review before saving
-kefir preset add ru          # Existing configuration; preview and confirmation
-kefir preset remove ru       # Preview the list change and confirm
-kefir list                   # Effective manual + preset entries
-kefir plan
+kefir preset show russia
+kefir preset add ru
+kefir list
+kefir preset remove ru
 ```
 
-`kefir` also offers a Country presets menu. Names, two-letter codes, and aliases
-such as `usa`, `uk`, `turkiye`, and `uae` work. Use quotes for names with spaces.
-`--yes` on `preset add`/`remove` skips confirmation for scripted use but still
-prints the preview. Browsing does not require setup or make network requests.
+Country names and codes both work: `china` or `cn`, `russia` or `ru`, `uk` or
+`gb`, `uae` or `ae`. Quote names containing spaces.
 
-Country presets require device/gateway mode, `listed-vpn`, and subdomain inclusion.
-They never flip a user's existing routing mode. In `listed-direct` mode the same
-list would bypass the VPN, so Kefir refuses that combination. Remove active
-presets before switching to that mode or disabling subdomain inclusion.
+**Presets send listed sites through your existing VPN.** On macOS, choose browser
+mode during `kefir setup`, then answer **no** to “Use the list for direct-connection
+exceptions?” Device mode currently supports direct exceptions only, so these
+presets cannot be used in that mode. For Linux, choose listed sites through VPN
+with subdomains enabled; see [Linux setup](linux-backend.md).
 
-## Catalogue and evidence
+To include a preset during initial setup, use `kefir setup --preset ru` and make
+the same routing choice.
 
-Revision 1. Sources reviewed on **2026-12-04**. The Freedom House reports below
-describe their **2025 reporting period**, not current measurements. They support
-country context, not the claim that each bundled domain is currently blocked.
-The exact domain list is independently curated in `kefir/presets.py`; use
-`kefir preset show CODE` to see services, domains, scope, limitations, and sources.
+## Websites and their exact domains
 
-| Code | Country | Purpose | Context source |
-| --- | --- | --- | --- |
-| cn | China | Access starter | [2025 report](https://freedomhouse.org/country/china/freedom-net/2025) |
-| ru | Russia | Access starter | [2025 report](https://freedomhouse.org/country/russia/freedom-net/2025) |
-| ir | Iran | Access starter | [2025 report](https://freedomhouse.org/country/iran/freedom-net/2025) |
-| kp | North Korea | Connectivity advisory only | [Digital 2026](https://datareportal.com/reports/digital-2026-north-korea) |
-| tr | Türkiye | Access starter | [2025 report](https://freedomhouse.org/country/turkey/freedom-net/2025) |
-| by | Belarus | Access starter | [2025 report](https://freedomhouse.org/country/belarus/freedom-net/2025) |
-| mm | Myanmar | Access starter | [2025 report](https://freedomhouse.org/country/myanmar/freedom-net/2025) |
-| pk | Pakistan | Access starter | [2025 report](https://freedomhouse.org/country/pakistan/freedom-net/2025) |
-| vn | Vietnam | Access starter | [2025 report](https://freedomhouse.org/country/vietnam/freedom-net/2025) |
-| ae | United Arab Emirates | Communications/access starter | [2025 report](https://freedomhouse.org/country/united-arab-emirates/freedom-net/2025) |
-| eg | Egypt | Communications/access starter | [2025 report](https://freedomhouse.org/country/egypt/freedom-net/2025) |
-| sa | Saudi Arabia | Access starter | [2025 report](https://freedomhouse.org/country/saudi-arabia/freedom-net/2025) |
-| kz | Kazakhstan | Access starter | [2025 report](https://freedomhouse.org/country/kazakhstan/freedom-net/2025) |
-| us | United States | Optional privacy starter | [2025 report](https://freedomhouse.org/country/united-states/freedom-net/2025) |
-| gb | United Kingdom | Optional privacy starter | [2025 report](https://freedomhouse.org/country/united-kingdom/freedom-net/2025) |
-| fr | France | Optional privacy starter | [2025 report](https://freedomhouse.org/country/france/freedom-net/2025) |
+Each country list above includes all domains shown here for its listed websites,
+including their subdomains.
 
-US, UK, and France offer the same small opt-in set (Signal, Proton, Wikipedia),
-without asserting that those services or VPNs are blocked nationwide. Other lists
-suggest communications, media, and information services for review; conditions
-vary by provider, region, and date. A service being listed is not a political
-classification or a claim about its present availability.
+| Website | Domains added |
+| --- | --- |
+| YouTube | `youtube.com`, `youtu.be`, `youtube-nocookie.com`, `ytimg.com`, `googlevideo.com` |
+| Telegram | `telegram.org`, `t.me`, `telegram.me`, `telesco.pe` |
+| Signal | `signal.org`, `signal.art`, `signal.group`, `signal.link`, `signal.me` |
+| WhatsApp | `whatsapp.com`, `whatsapp.net`, `wa.me` |
+| Facebook | `facebook.com`, `facebook.net`, `fb.com`, `fbcdn.net`, `fbsbx.com` |
+| Instagram | `instagram.com`, `cdninstagram.com` |
+| X / Twitter | `x.com`, `twitter.com`, `t.co`, `twimg.com` |
+| Discord | `discord.com`, `discord.gg`, `discordapp.com`, `discordapp.net`, `discord.media` |
+| Wikipedia | `wikipedia.org`, `wikimedia.org` |
+| Proton | `proton.me`, `protonmail.com`, `protonmail.ch` |
+| BBC | `bbc.com`, `bbc.co.uk`, `bbci.co.uk` |
+| Deutsche Welle | `dw.com` |
+| Radio Free Europe / Radio Liberty | `rferl.org`, `svoboda.org`, `azattyq.org`, `radiofarda.com` |
+| Meduza | `meduza.io` |
+| Google and Gmail | `google.com`, `gmail.com`, `gstatic.com`, `googleusercontent.com` |
 
-North Korea is included for accurate discovery and context. Ordinary citizens
-generally lack access to the global internet. Installing a domain list on an
-isolated intranet cannot provide a path to an external VPN server. Consequently
-`preset show kp` works but `preset add kp` returns an explanation without saving.
+## Make it your own
 
-## Ownership, exclusions, and updates
+```sh
+kefir add example.com
+kefir remove youtube.com
+```
 
-Adding a preset stores a snapshot of its domains, revision, source links, and
-review date. Installing a new Kefir version does not silently update that snapshot.
-Re-run `preset add CODE` to preview and accept the catalogue's current version.
-Personal entries and saved exclusions survive that update. Multiple presets can
-coexist; their union is deduplicated.
+Removing a domain keeps it excluded even if you add the preset again. Adding it
+back restores it. Removing `youtube.com` does not remove the other YouTube domains
+listed above; remove those separately if you want the whole group gone.
 
-Manual sites remain separate. Removing a preset removes only its contribution:
-domains also supplied by another preset or added manually remain. `kefir list`
-and `kefir plan` show the same effective union.
+Removing a preset keeps sites you added yourself and sites supplied by another
+active preset. Re-running `kefir preset add CODE` previews and saves the current
+list; updates do not silently replace your saved presets.
 
-`kefir remove youtube.com` removes that exact list entry and records a persistent
-exclusion from all presets. `kefir add youtube.com` restores it as a manual entry.
-Other YouTube domains remain; removing one domain does not remove a service.
-Exclusions are exact list-entry exclusions, **not** arbitrary subdomain bypass
-rules. Kefir rejects a removal if a broader remaining domain still covers it.
-
-## Coverage limits
-
-- Lists contain domains, not entire national TLDs, provider networks, or shared
-  CDN suffixes. Even a service-owned domain can serve multiple products: Google's
-  `google.com`/`gstatic.com`/`googleusercontent.com`, for example, are broad.
-- Login flows, regional domains, external assets, direct-IP messaging, UDP calls,
-  and push notifications may need additional rules. Telegram's web/download
-  domains do not represent all native-client connections.
-- DNS caches and encrypted DNS can bypass a future DNS-driven routing engine;
-  they are unresolved backend integration tasks, not solved by these lists.
-- A working VPN does not guarantee a service accepts the exit country. No preset
-  bypasses identity checks or makes service-side restrictions disappear.
-- There is no geolocation, telemetry, automatic update download, or active probe.
-  Connectivity must be tested separately before advertising production support.
-
-Contributions should distinguish a source about country conditions from evidence
-about an individual blocked service. Record the measurement date/network for any
-future measured blocking claim, explain newly added domains, and increment the
-catalogue revision when the effective lists change.
+These lists cover websites and supporting domains, not every connection made by
+a native messaging app or voice call. Your VPN must already connect successfully.

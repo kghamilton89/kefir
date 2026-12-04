@@ -75,24 +75,24 @@ def setup(path, country=None, dual_stack=False):
 
 
 def list_presets():
-    print("Country presets — optional starter lists, not live blocking measurements")
+    print("Country presets — websites to send through your VPN")
     for item in presets.catalog():
-        print(f"{item['code']:2}  {item['name']:22} {item['kind']:22} {len(item['domains']):3} domains")
-    print("Review one with kefir preset show CODE. No network probing or location lookup is performed.")
+        sites = ", ".join(item['service_names']) or 'No installable website list'
+        print(f"{item['code']:2}  {item['name']}: {sites}")
+    print("See exact domains with kefir preset show CODE.")
 
 
 def show_preset(country):
     item = presets.get(country)
-    print(f"{item['name']} ({item['code']}) — {item['kind']}")
-    print(f"Revision {item['revision']}; sources reviewed {item['reviewed']}")
-    print(item["context"])
-    print(item["evidence_period"])
-    print("Suggested services: " + (", ".join(item["service_names"]) or "none; information only"))
-    print("Direction: through VPN; includes subdomains.")
-    print("Domains:\n" + ("\n".join("  " + x for x in item["domains"]) or "  (none)"))
-    print("Sources:\n" + "\n".join("  " + x for x in item["sources"]))
-    print(item["limitations"])
-    print("Messaging apps/calls may use direct IPs. Shared service domains can include other features.")
+    print(f"{item['name']} ({item['code']})")
+    if not item['services']:
+        print('No installable website list is available for this country.')
+        return
+    print('These websites go through your VPN, including their subdomains:')
+    for key in item['services']:
+        name, domains = presets.SERVICES[key]
+        print(f"  {name}: {', '.join(domains)}")
+    print('Requires listed sites through VPN with subdomains enabled. Your VPN must already be connected.')
 
 
 def manage_preset(args):

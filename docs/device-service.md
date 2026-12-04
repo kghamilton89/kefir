@@ -1,85 +1,88 @@
-# Experimental privileged device service
+# Let selected destinations bypass the VPN across your Mac
 
-Implementation checkpoint, not a release-ready installer. Live system-daemon
-validation passed protected installation, ordinary-user list updates/status,
-measured routing, stop and uninstall. An earlier run also passed SIGKILL watchdog
-recovery and launchd restart; its uninstall race was fixed and the normal lifecycle
-rerun passed. The temporary helper directory and LaunchDaemon plist are gone.
-See [runtime packaging and bounded validation](runtime-packaging.md) for evidence
-and remaining release checks, including boot, sleep/wake and other protocols.
+Device mode is useful when a destination needs your normal connection from apps
+outside the browser. Kefir adds direct exceptions while your existing VPN stays
+connected.
 
-## Boundary
+This mode supports **VPN by default, listed destinations direct**. For the
+opposite direction or country presets, use [browser mode](browser-mode.md).
 
-The Python CLI remains unprivileged for `add`, `remove`, `list`, and `status`.
-The system LaunchDaemon runs a root-owned snapshot of the routing worker, with a
-root-owned Python 3.11+ interpreter, isolated imports (`-I -S`), a fixed working
-directory and fixed helper entry points. Installation checks ownership and write
-permissions of the interpreter, import locations and their contents. This is a
-filesystem trust check, not a malware scan or proof about the runtime's native
-library dependency chain; that dependency chain must be reviewed in packaging.
+## Install the background helper
 
-A normal user-writable Homebrew interpreter or checkout is refused for persistent
-privileged execution. Do not fix this by recursively changing ownership of the
-Homebrew prefix. The current machine's Apple developer-tools Python is too old.
-The recommended installer path now uses a pinned standalone runtime archive,
-verified and extracted into the protected helper directory. The advanced external
-`--python` option remains available with filesystem ownership checks.
-
-The installer pins the authorized user's UID, absolute policy path and VPN service
-identity. The worker only accepts a bounded regular JSON file owned by that user,
-with no group/other write permission; symlinks and special files are refused.
-The same user can edit domain/IPv4 exceptions using normal CLI commands. Invalid
-policy pauses exceptions and removes owned routes. A changed backend or VPN
-identity requires reinstalling the helper. No policy field supplies shell commands,
-code locations or privileged output paths.
-
-The supported policy remains explicit public IPv4 destinations, at most 64
-entries/resolved addresses, direct exceptions, no kill switch and no subdomain
-expansion. No new IPv6, DNS interception or app-wide domain coverage is implied.
-
-## Lifecycle with the protected runtime
-
-Use the explicit user configuration path with sudo. Example placeholders below
-are not a currently published installer or a request to run them on a live Mac:
+Connect your VPN and run as your normal user:
 
 ```sh
-sudo /absolute/path/to/kefir --config /Users/USER/.config/kefir/config.json device-service install --runtime-archive /absolute/path/to/verified-python.tar.gz
-kefir start
-kefir add example.com
-kefir status --json
-kefir remove example.com
-kefir stop
-sudo /absolute/path/to/kefir --config /Users/USER/.config/kefir/config.json device-service uninstall
+kefir setup
 ```
 
-Install creates the protected snapshot and boot registration, but does not start
-routing immediately. Start/stop/restart invoke fixed launchctl operations and may
-request administrator authentication. Daily list edits do not need sudo. The
-browser-specific `startup` commands do not control this system daemon. Stopping
-unloads it for this boot; uninstall removes future boot registration. Configuration
-and VPN settings are preserved. Upgrade currently requires stop/uninstall/install;
-transactional in-place updates remain packaging work.
+Choose device-wide exceptions, save your choices, and accept the helper download
+and installation. macOS asks for administrator authentication. Setup then asks
+whether to start routing now.
 
-launchd supervises the worker with a 60-second retry throttle. An independent
-45-second watchdog retains the ownership lock and removes owned routes after a
-worker crash. A restarted worker cannot acquire the lock until cleanup releases
-it; it recovers the prior journal before applying new exceptions. Disconnects
-pause exceptions, and reconnection follows only the installed VPN service identity.
-The daemon is configured to leave the independent watchdog alive when its main
-process group is terminated. This launchd behavior still needs live acceptance.
+The current source installation needs Apple Command Line Tools for runtime
+checks. If they are missing, run `xcode-select --install` before setup.
 
-Stop waits for reported route cleanup, rather than equating job removal with
-cleanup. Uninstall also acquires the recovery lock and refuses to remove the
-helper while recovery is active or incomplete. A root-owned readable status
-projection exposes phase/heartbeat/policy hash and whether routes remain, without
-publishing hostname/address lists. The private journal remains authoritative.
+## Daily use
 
-## Validation still required
+```sh
+kefir add example.com
+kefir list
+kefir status
+kefir remove example.com
+```
 
-Unit tests cover bounded policy input, ownership, permissions, symlinks, special
-files, identity pinning, limits, fixed daemon arguments and status redaction.
-Before release: test the packaged runtime and native dependencies; install and
-boot without an active VPN; real root scutil visibility; add/remove; SIGTERM and
-SIGKILL; restart/recovery ordering; logout/login, sleep and network changes;
-stop/uninstall failures; upgrade and protocol compatibility. Security scan reports
-come before Homebrew tap configuration, as specified in the roadmap.
+These commands do not need `sudo`. The running helper normally notices list edits
+within five seconds and refreshes hostname addresses about once a minute.
+
+If you did not start during setup, use `kefir start`. Kefir waits for the VPN
+selected during setup and pauses exceptions if that VPN is unavailable. It does
+not connect the VPN app for you.
+
+## Stop or uninstall
+
+```sh
+kefir stop
+```
+
+This removes Kefir’s active exceptions and stops the helper for the current boot.
+The installed service remains registered for future system boots.
+
+To remove the background service and its startup registration:
+
+```sh
+kefir uninstall
+```
+
+Your site list and VPN settings stay intact. If cleanup is incomplete, uninstall
+reports it and keeps the helper available for recovery. Do not delete its files
+to bypass that error.
+
+To change the selected VPN, switch modes, or update the installed helper, uninstall
+it first, update Kefir if needed, then rerun setup. Changing the CLI installation
+alone does not replace an already installed helper.
+
+## What to know about website rules
+
+Device rules operate on IP addresses, not individual web requests:
+
+- List each hostname you need; subdomains are not automatically included.
+- Other websites sharing an address may also use the direct exception.
+- An app using different DNS results or cached addresses may need additional rules.
+- The limit is 64 listed entries and 64 resolved destination addresses.
+- Individual public IPv4 hosts are supported; whole address ranges are not.
+
+IPv6 is experimental and opt-in via `kefir setup --dual-stack`. It requires
+IPv6 connectivity on both the selected VPN and normal connection.
+
+**This mode is not a kill switch.** When the VPN is disconnected, ordinary traffic
+follows macOS routing. Use your VPN’s own protection settings if you need a kill
+switch, and check that they allow the direct exceptions you want.
+
+## Troubleshooting
+
+Start with `kefir status` and `kefir doctor`. A paused service usually means the
+selected VPN is unavailable or a required route cannot be verified.
+
+For detailed local diagnostics, the device log is `/var/log/kefir-device.log`;
+recovery information is under `/var/run/kefir-macos`. Keep these files while
+investigating incomplete cleanup.

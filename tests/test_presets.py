@@ -84,7 +84,9 @@ class PresetCLITests(unittest.TestCase):
             self.assertEqual(self.cli("preset", "list")[0], 0)
             code, out, _ = self.cli("preset", "show", "china")
             self.assertEqual(code, 0)
-            self.assertIn("Sources:", out)
+            self.assertIn("YouTube:", out)
+            self.assertNotIn("Sources:", out)
+            self.assertNotIn("freedomhouse.org", out)
             self.assertIn("googlevideo.com", out)
         self.assertFalse(self.path.exists())
 

@@ -1,106 +1,102 @@
-# Unified CLI workflow
+# Using Kefir
 
-The Mac browser mode now has a per-user background service, optional login
-startup, and pinned VPN-service identity. Device-wide IPv4 routing remains available through the
-foreground administrator-run companion (`start --foreground`) until a protected
-service is installed. The [device-service implementation](device-service.md) has passed live lifecycle
-validation on the development Mac and now has guided installation. Release
-packaging and broader compatibility checks remain pending. Linux backends remain explicitly opt-in foreground experiments.
+[Install Kefir](../README.md#install), connect your VPN, then run `kefir setup`.
+Choose whether your list means “send these sites through VPN” or “let these sites
+use my normal connection.” Device mode on macOS supports the second option only.
 
-## Browser workflow
+## Add and remove sites
 
 ```sh
-kefir setup
-kefir start
-kefir open
-kefir add example.com
+kefir add example.com another.example
+kefir list
 kefir remove example.com
-kefir status
-kefir explain www.example.com
-kefir startup enable
 ```
 
-Setup detects the app, an unambiguous VPN/physical default route, and the selected
-macOS VPN service. It asks you to confirm the connection and choose browser or
-device mode, preserves existing lists, and refuses incompatible preset direction
-changes. It saves one policy, normally `~/.config/kefir/config.json`. It does not
-start or disconnect the VPN. Both Mac modes require a verified VPN service
-identity; browser mode also requires Google Chrome; if service discovery fails, run setup in your normal terminal
-while connected. Root or sandboxed contexts may not see the same VPN state.
+Use domain names without `https://`, paths, ports or wildcards. In browser mode,
+`example.com` also covers subdomains such as `www.example.com`. Device mode needs
+each hostname explicitly listed. A site may use other domains for login, video
+or downloads; add those if needed.
 
-For browser mode, `start` loads a user launchd job and returns to the terminal.
-`open` starts it if necessary and opens a separate persistent Kefir Chrome profile.
-Normal browser windows remain unchanged. `add/remove/list/explain` use the same
-policy. Rules apply to new proxied connections, not existing pooled sockets.
-`stop` unloads the background service; `restart` stops and starts it. Neither
-command disconnects AmneziaWG. If a browser remains open while the proxy is stopped,
-new proxied requests fail rather than bypassing it.
+Browser changes apply to new connections. If a tab keeps using its previous
+route, quit the Kefir Chrome window and reopen it with `kefir open`. Device list
+changes are normally picked up within five seconds; hostname addresses refresh
+about once a minute.
 
-`startup enable` registers the browser service for the current user's future
-logins and starts it now. `startup disable` removes that registration but leaves
-an existing session running until `stop`. `stop` alone does not disable login
-startup. `startup status` reports registration. This is user-login startup, not a
-system boot daemon before login. No sudo is used for browser service operations.
+Public IP addresses are also accepted. Mac device mode accepts individual hosts,
+not whole IP ranges. IPv6 entries require experimental dual-stack mode.
 
-For complete browser-service removal:
+## Start, stop and remove
 
 ```sh
-kefir startup disable
+kefir start
+kefir status
 kefir stop
 ```
 
-This removes owned launchd registration files. Configuration, browser profile,
-and small diagnostic logs are preserved; deleting those is a separate user choice.
-A Homebrew uninstall hook and packaged upgrade lifecycle remain release work.
+For browser mode, open the managed Chrome profile with `kefir open`.
+Enable automatic login startup with `kefir startup enable`; disable it with
+`kefir startup disable`. Disabling startup does not stop an already running
+session—use `kefir stop` as well.
 
-## Guided device setup
+Device mode installs a system background service during setup. Start and stop
+may request your administrator password. `stop` stops it for the current boot;
+to remove future startup and the installed helper, use:
 
-Run `kefir setup` without sudo. Choose device-wide IPv4 exceptions, acknowledge
-the coverage limits, and save. Setup then offers to download and install the
-background helper. It validates the pinned runtime and native dependencies as
-your user before invoking the administrator installer. No archive paths or Python
-module commands need to be entered. The installer registers future system-boot
-startup; a separate question asks whether to start routing now. Daily
-`kefir add/remove/status` commands stay unprivileged.
+```sh
+kefir uninstall
+```
 
-Declining installation leaves only the saved policy. Rerunning setup resumes the
-installation flow and preserves the site list. A matching installed helper is
-reused. Changing its pinned VPN identity or backend is refused before saving;
-uninstall the old helper before making that change. Download/install failures
-retain the saved policy but do not automatically start the service.
+Your saved list, VPN configuration and browser profile are preserved. To remove
+the source installation too, uninstall the helper first, deactivate the virtual
+environment, then delete your checkout if you no longer need it.
 
-Use `kefir stop` to stop the device service for this boot. Use `kefir uninstall`
-to stop, verify cleanup and remove its boot registration and protected runtime;
-macOS requests administrator authentication. Your list and VPN configuration
-remain. For browser mode, `uninstall` disables login startup and stops the user
-service, preserving its profile and list. Device installation currently requires
-Apple developer tools for native dependency inspection; removing that prerequisite
-is still release packaging work.
+## Understand a rule
 
-## Connection changes
+```sh
+kefir explain www.example.com
+kefir doctor
+```
 
-Setup records the macOS network service UUID and provider identifier. The
-background browser worker verifies that this exact service is connected, obtains
-its current tunnel interface, and checks that it owns the VPN default route. It
-also discovers an unambiguous physical default interface. New proxy connections
-perform this check; the runtime observer repeats it periodically.
+`explain` shows the configured route, not a live traffic measurement. `status`
+shows the helper’s state; it does not prove a website is reachable.
+`kefir doctor --ipv6` optionally checks actual IPv6 connectivity on macOS.
 
-The same service may reconnect with a new utun name/index, which is adopted only
-after these identity checks. Missing/ambiguous state, a disconnected service, or a
-different VPN owning the default pauses browser requests. The process stays alive
-and resumes when the selected service is available again. Existing TCP sessions
-may fail during transitions and are not migrated. Deleting/recreating the VPN
-profile changes its service UUID and requires setup again. Interface names alone
-are not treated as stable connection identity.
+## If something is not working
 
-The foreground device companion uses the same verification if its configuration
-contains a service identity; legacy test profiles without one retain their pinned
-interface behavior. The browser service is supervised by launchd and restarts
-following a process crash. The device companion retains its independent route
-cleanup watchdog. The experimental protected device service reuses it; see the
-device-service document for packaging requirements and unverified lifecycle checks.
+| What you see | What to do |
+| --- | --- |
+| `kefir: command not found` | Activate your installation’s `.venv`, or run its `bin/kefir` directly. |
+| Setup cannot find a VPN | Connect the VPN, then retry setup in your normal Terminal as your user. |
+| Kefir is paused | Reconnect the VPN selected during setup, then check `kefir status`. |
+| A different VPN is connected | Return to the selected VPN, or reconfigure Kefir for the new one. |
+| A browser site ignores the list | Use the Chrome profile opened by `kefir open`; reopen it to end old connections. Check for extra domains. |
+| Device mode does not cover a whole website | Add its other hostnames, or use browser mode for subdomain matching. |
+| A preset will not install | Choose browser mode with listed sites going through VPN. Device direct-exception mode cannot use these presets. |
+| Dual-stack exceptions pause | Check IPv6 on both paths. If unavailable, use IPv4-only mode instead. |
+| Uninstall reports incomplete cleanup | Keep the helper files, check the error and retry after recovery completes. Do not delete a helper still needed for cleanup. |
 
-## Agent interface
+## Change VPN or mode
+
+For an installed device helper, run `kefir uninstall` first. Connect the new VPN,
+then rerun `kefir setup`. For browser mode, stop the helper before changing setup
+and start it afterward. Setup keeps your existing list.
+
+If you are changing from “listed sites through VPN” to direct exceptions, remove
+active country presets first. Kefir will not silently reverse their meaning.
+
+## Configurations and agents
+
+Settings normally live in `~/.config/kefir/config.json` (or under
+`$XDG_CONFIG_HOME`). Put `--config` before the command to use a different file:
+
+```sh
+kefir --config /absolute/path/policy.json status
+```
+
+Use the same path for setup, list edits and service management. Do not run a
+second conflicting helper against the same traffic.
+
+For scripts and agents:
 
 ```sh
 kefir add example.com --json
@@ -111,39 +107,6 @@ kefir explain www.example.com --json
 kefir doctor --json
 ```
 
-List/status/explain/mutation responses use `schema: 1`. Mutations are idempotent;
-invalid batches do not write partially. Top-level add/remove serialize CLI
-read-modify-write operations with an advisory lock and atomic replacement. Other
-programs directly writing the file must coordinate separately. Errors are nonzero
-with JSON on stderr when requested. Setup remains interactive: agents should not
-invent user preferences. Put `--config /absolute/path.json` before the command to
-manage a non-default configuration.
-
-Status associates a private heartbeat journal with the selected file, distinguishes
-running/paused/stopped/stale/unknown states, and compares policy fingerprints.
-It reports login registration independently of legacy saved autostart intent.
-It does not call a fresh process heartbeat proof of connectivity: the actual
-public exit remains unverified until a network test is run. Browser fingerprints
-reflect the last connection's policy, not all pooled connections. `explain` is a
-policy explanation, not a packet-path measurement. `doctor` includes detection
-and runtime observations.
-
-Legacy `kefir browser` and `kefir mac` commands remain available and may use
-separate files. Unified setup does not silently merge them. Use an explicit path
-to reconfigure one, then keep that path consistent across management commands.
-`start --foreground` retains the legacy foreground path. Device mode requires
-administrator access and an absolute configuration path when using sudo.
-
-## Current validation and limits
-
-A temporary real launchd job was started on the development Mac, served a direct
-HTTPS test, restarted after SIGKILL, registered/unregistered for login, and stopped
-cleanly. Its test files were removed. Parser/unit tests cover changed tunnel
-indices for the same service, another provider/default VPN, and ownership checks.
-An actual logout/login and the broad sleep/reconnect matrix remain release tests;
-registration tests alone do not prove those transitions.
-
-Browser mode is IPv4 TCP, limited to ports 80/443, with the documented proxy and
-service-domain limitations. Device mode has no kill switch or IPv6 management.
-Privileged device lifecycle, Homebrew installation/upgrades/uninstall, and broader
-VPN compatibility are still unfinished.
+JSON responses use `schema: 1`. Invalid edits fail without partially saving the
+batch; errors use a nonzero exit status. Setup is interactive. Prefer CLI edits
+over changing the configuration file while another process is writing it.

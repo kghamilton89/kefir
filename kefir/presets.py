@@ -11,7 +11,7 @@ LIMITS = (
     "Suggested routing destinations, not a live blocklist or complete service coverage. "
     "A working tunnel and global connectivity are required. These lists do not defeat "
     "VPN protocol blocking, shutdowns, or service-side country restrictions. "
-    "Kefir currently saves policy only; it does not apply network changes."
+    "Choose a supported routing mode and start its helper to use the saved list."
 )
 
 # No entire country TLDs, provider ASNs, IP ranges, or generic CDN suffixes.
