@@ -1,6 +1,9 @@
 # macOS integration investigation
 
-Status: discovery only. No live macOS backend is implemented or validated.
+Status: experimental device and browser backends are implemented. This document
+retains the initial investigation and subsequent test stages. See
+[the unified CLI workflow](cli-workflow.md) for current startup and service-identity
+handling. Device background installation remains unfinished.
 
 The inspected application is the native AmneziaWG app, version 3.1.4, bundle
 `org.amnezia.awg`, with an Apple packet-tunnel extension. It is distinct from

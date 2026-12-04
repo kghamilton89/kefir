@@ -8,9 +8,10 @@ configuration editing, runtime observations, and agent JSON commands are availab
 See the backend documents for exact limits and test evidence. The milestones below
 remain the broader roadmap, not a claim that every item has been completed.
 
-Next: background lifecycle/startup, verified reconnect identity, Homebrew tap and
+Browser mode now has a user launchd service, optional login startup, and VPN
+service-identity tracking. Next: privileged device lifecycle, Homebrew tap and
 versioned release artifacts, upgrade/uninstall checks, and remaining IPv6 work.
-No launchd service, automatic startup, or Homebrew formula is implemented yet.
+Real logout/login and broad reconnect testing remain release acceptance work.
 
 ## Milestone 1: configuration prototype (implemented)
 

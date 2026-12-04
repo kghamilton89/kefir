@@ -12,7 +12,8 @@ from kefir import config, experience, session
 from kefir.cli import main
 
 ENV = dict(system='Darwin', apple_apps=[dict(name='AmneziaWG',version='3.1.4')],
-           default_tunnel='utun10', physical_interface='en0', chrome_available=True)
+           default_tunnel='utun10', physical_interface='en0', chrome_available=True,
+           vpn_service=dict(id='11111111-2222-3333-4444-555555555555',provider='org.amnezia.awg',name='Test VPN'))
 
 
 def browser_policy():
@@ -111,7 +112,7 @@ class ExperienceTests(unittest.TestCase):
     def test_start_uses_one_config_and_stored_interfaces(self):
         config.write(self.path,browser_policy())
         with patch('kefir.browser.main',return_value=0) as browser:
-            self.assertEqual(self.cli('start')[0],0)
+            self.assertEqual(self.cli('start','--foreground')[0],0)
         self.assertEqual(browser.call_args.args[0],['--config',str(self.path.resolve()),'launch','--tunnel','utun10','--interface','en0'])
 
 

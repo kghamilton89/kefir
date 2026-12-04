@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import platform
+import subprocess
 from . import __version__
 from . import config
 from . import presets
@@ -168,10 +169,14 @@ def main(argv=None):
     subs.add_parser("mac", help="Experimental macOS direct-exception companion; run kefir mac --help")
     subs.add_parser("browser", help="Experimental hostname-aware browser proxy; run kefir browser --help")
     subs.add_parser("setup").add_argument("--preset", metavar="COUNTRY", help="Preview a country preset during setup")
-    for name in ("list", "status", "doctor", "plan", "apply", "start"):
+    for name in ("list", "status", "doctor", "plan", "apply", "start", "stop", "restart", "open"):
         sub = subs.add_parser(name)
         if name in ('list', 'status', 'doctor'):
             sub.add_argument('--json', action='store_true', help='Machine-readable output')
+        if name == 'start':
+            sub.add_argument('--foreground', action='store_true', help='Use the legacy foreground runner')
+    startup = subs.add_parser('startup', help='Manage per-user browser login startup')
+    startup.add_argument('action', choices=('enable','disable','status'))
     why = subs.add_parser('explain', help='Explain a hostname/IP policy without claiming actual traffic measurement')
     why.add_argument('target')
     why.add_argument('--json', action='store_true')
@@ -224,7 +229,20 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
         elif args.command == 'start':
             from .experience import start
-            return start(args.config)
+            return start(args.config, args.foreground)
+        elif args.command in ('stop','restart','open','startup'):
+            from . import service
+            if args.command == 'stop':
+                return service.stop(args.config)
+            if args.command == 'restart':
+                service.stop(args.config)
+                return service.start(args.config)
+            if args.command == 'open':
+                return service.open_browser(args.config)
+            if args.action == 'status':
+                print('Login startup enabled' if service.installed(args.config) else 'Login startup disabled')
+                return 0
+            return service.startup(args.config, args.action == 'enable')
         elif args.command == 'explain':
             from .experience import explain
             result = explain(args.config, args.target)
@@ -268,11 +286,11 @@ def main(argv=None):
                 from .experience import status
                 result = status(args.config)
                 print(json.dumps(result, indent=2) if getattr(args,'json',False) else
-                      f"Backend: {result['backend']}\nState: {result['state']}\nPolicy: {result['routing']}\nDestinations: {result['destination_count']}\n{result['message']}\nAutomatic startup: not installed. Connectivity has not been verified by this status check.")
+                      f"Backend: {result['backend']}\nState: {result['state']}\nPolicy: {result['routing']}\nDestinations: {result['destination_count']}\n{result['message']}\nLogin startup: {'enabled' if result['autostart_installed'] else 'disabled'}. Connectivity has not been verified by this status check.")
             elif args.command == "plan":
                 print(json.dumps(build(data, inspect()), indent=2))
         return 0
-    except (ValueError, OSError, RuntimeError) as exc:
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         if getattr(args, 'json', False):
             print(json.dumps(dict(schema=1, error=str(exc))), file=sys.stderr)
         else:

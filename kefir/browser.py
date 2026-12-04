@@ -168,7 +168,8 @@ class Handler(socketserver.BaseRequestHandler):
             if hasattr(self.server, 'note_policy'):
                 self.server.note_policy(data)
             chosen = decision(host, data)
-            interface, index = self.server.interfaces[chosen]
+            interface, index = (self.server.route_choice(chosen) if hasattr(self.server,'route_choice')
+                                else self.server.interfaces[chosen])
             upstream = connect_bound(host, port, interface, index)
             client.sendall(b'\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00')
             negotiated = False
@@ -188,14 +189,16 @@ class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, path, direct, tunnel, port=1088):
+    def __init__(self, path, direct, tunnel, port=1088, link_provider=None):
         if platform.system() != 'Darwin':
             raise ValueError('Interface-bound browser mode currently requires macOS')
         if not re.fullmatch(r'en[0-9]+', direct) or not re.fullmatch(r'utun[0-9]+', tunnel):
             raise ValueError('Specify a physical en interface and the verified utun interface')
         read_policy(path)
         self.path = path
-        self.interfaces = {key:(name, socket.if_nametoindex(name)) for key,name in (('direct',direct),('vpn',tunnel))}
+        self.link_provider = link_provider
+        self.connection_error = None
+        self.interfaces = {} if link_provider else {key:(name, socket.if_nametoindex(name)) for key,name in (('direct',direct),('vpn',tunnel))}
         self.slots = threading.BoundedSemaphore(64)
         super().__init__(('127.0.0.1', port), Handler)
         self.observation = session.runtime_path(path)
@@ -216,10 +219,28 @@ class Server(socketserver.ThreadingTCPServer):
     def note_policy(self, data):
         self.last_policy = session.fingerprint(data)
 
+    def refresh_links(self):
+        if self.link_provider:
+            try:
+                self.interfaces = self.link_provider()
+                self.connection_error = None
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                self.interfaces = {}
+                self.connection_error = str(exc)
+                raise OSError('Selected VPN is not ready; browser requests paused') from exc
+
+    def route_choice(self, chosen):
+        self.refresh_links()
+        return self.interfaces[chosen]
+
     def observe(self):
         while not self.finished.is_set():
             try:
-                self.report('running')
+                try:
+                    self.refresh_links()
+                except OSError:
+                    pass
+                self.report('paused' if self.connection_error else 'running')
             except OSError:
                 pass  # Missing/stale observation must not be reported as healthy.
             self.finished.wait(2)
@@ -228,7 +249,7 @@ class Server(socketserver.ThreadingTCPServer):
         session.write(self.observation, dict(config_path=str(self.path.resolve()), pid=os.getpid(), phase=phase,
                       lease=time.monotonic()+8, policy_hash=self.last_policy,
                       interfaces=self.interfaces, port=self.server_address[1],
-                      message='Proxy process observed; traffic path has not been tested. Rules are read on each new connection.'))
+                      message=self.connection_error or 'Proxy process observed; traffic path has not been tested. Rules are read on each new connection.'))
 
     def server_close(self):
         try:

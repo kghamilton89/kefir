@@ -10,8 +10,9 @@ preview work. Opt-in foreground backends are under development for
 [hostname-aware browser mode](docs/browser-mode.md) uses a separate Chrome profile
 for subdomain rules without system route changes. Normal `kefir apply`
 still refuses; configuration commands alone do not change networking.
-There is no automatic installation or startup service. Mac kill-switch and IPv6
-management are not implemented. Read the backend limits before running one.
+Browser mode has a per-user background service and optional login startup.
+Automatic installation and privileged device startup remain unfinished. Mac
+system-wide kill-switch and IPv6 management are not implemented. Read the backend limits before running one.
 
 See the [unified setup and agent CLI](docs/cli-workflow.md) for the current Mac
 workflow and the remaining background-service work.

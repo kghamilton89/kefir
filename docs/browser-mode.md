@@ -32,6 +32,13 @@ These are additive snapshots, not a guarantee of complete service coverage. No
 entire generic CDN or country TLD is added automatically. Remove individual rules
 with `remove`; removing a parent does not remove separately listed child rules.
 
+## Unified background workflow
+
+For the current configure-once workflow, use `kefir setup`, `kefir start`, and
+`kefir open`. Optional login startup is `kefir startup enable`; stop/restart and
+service-identity tracking are described in [the CLI workflow](cli-workflow.md).
+The commands below remain available as a legacy foreground workflow.
+
 ## Use
 
 From the installed virtual environment (or prefix with `python -m kefir`):

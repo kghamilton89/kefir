@@ -14,6 +14,7 @@ def inspect():
     errors = []
     apple_apps = []
     default_tunnel = physical_interface = None
+    vpn_service = None
     if system == "Darwin":
         # Read application metadata only, never exported profiles or Keychain.
         for base in (Path("/Applications"), Path.home() / "Applications"):
@@ -47,6 +48,12 @@ def inspect():
             physical_interface = next(iter(physical)) if len(physical) == 1 else None
         except (OSError, subprocess.SubprocessError):
             errors.append('Could not inspect default routes')
+        if default_tunnel:
+            try:
+                from .connection import discover
+                vpn_service = discover(default_tunnel)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                errors.append('Could not identify the VPN service for reconnect tracking')
     if system == "Linux" and tools["ip"]:
         try:
             result = subprocess.run(["ip", "-j", "link", "show"], capture_output=True, text=True, timeout=5, check=True)
@@ -64,6 +71,7 @@ def inspect():
             "tunnel_candidates": [x for x in interfaces if x.startswith(("awg", "wg", "tun", "utun"))],
             "apple_apps": apple_apps,
             "default_tunnel": default_tunnel, "physical_interface": physical_interface,
+            "vpn_service": vpn_service,
             "chrome_available": Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').is_file() if system == 'Darwin' else False,
             "ipv4_forwarding": forwarding, "errors": errors,
             "role": "unknown", "live_apply_supported": False}

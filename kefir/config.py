@@ -51,6 +51,15 @@ def validate(data):
     if not isinstance(sites, list) or not all(isinstance(x, str) for x in sites):
         raise ValueError("sites must be a list of domains or IP/CIDRs")
     data = dict(data)
+    if 'vpn_service' in data:
+        import uuid
+        identity = data['vpn_service']
+        if not isinstance(identity, dict) or not all(isinstance(identity.get(k),str) and identity[k] for k in ('id','provider','name')):
+            raise ValueError('Invalid VPN service identity')
+        try:
+            uuid.UUID(identity['id'])
+        except ValueError as exc:
+            raise ValueError('Invalid VPN service identifier') from exc
     data["sites"] = sorted(set(target(x) for x in sites))
     if 'backend' in data:
         if data['backend'] not in ('mac-browser', 'mac-routes'):

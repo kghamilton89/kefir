@@ -26,12 +26,16 @@ def setup_mac(path, env, country=None):
     browser = yes('Manage browser traffic with hostname/subdomain rules?')
     if browser and not env.get('chrome_available', False):
         raise ValueError('Browser mode currently requires Google Chrome in /Applications; no configuration changed')
+    if browser and not env.get('vpn_service'):
+        raise ValueError('Cannot verify the current VPN service identity. Run setup from your normal terminal with the VPN connected; no configuration changed.')
     if not browser and not yes('Use experimental IPv4 device exceptions with no kill switch?', False):
         return
     data = dict(previous or {}, schema=1, mode='device', interface=tunnel,
                 physical_interface=physical, backend='mac-browser' if browser else 'mac-routes',
                 routing='listed-direct', subdomains=browser, on_disconnect='block' if browser else 'direct',
                 autostart=False, sites=previous['sites'] if previous else [])
+    if env.get('vpn_service'):
+        data['vpn_service'] = env['vpn_service']
     if browser:
         print('Default: VPN for unlisted sites; sites you add connect directly.')
         if not yes('Use the list for direct-connection exceptions?'):
@@ -40,11 +44,11 @@ def setup_mac(path, env, country=None):
         show_preset(country)
         data = presets.attach(data, country)
     data = config.validate(data)
-    print('Background startup is not installed. Setup saves a foreground mode; it does not activate networking.')
+    print('Setup saves your choices without activating networking. Browser mode supports background start and optional login startup.')
     print(f"Mode: {data['backend']}; policy: {data['routing']}; saved entries: {len(presets.effective_sites(data))}")
     if yes('Save this setup?'):
         config.write(path, data)
-        print('Saved. Use kefir add/remove/list, kefir status, and kefir explain HOST.\nRun kefir start to activate the configured foreground mode.')
+        print('Saved. Use kefir add/remove/list, kefir status, and kefir explain HOST.\nBrowser mode: kefir start; kefir open. Optional login startup: kefir startup enable.\nDevice mode still requires the administrator-run foreground companion.')
 
 
 def status(path):
@@ -54,6 +58,9 @@ def status(path):
                   configured=True, state='not_running', routing=data['routing'],
                   destination_count=len(presets.effective_sites(data)), autostart_installed=False,
                   connectivity_verified=False, runtime=None)
+    if backend == 'mac-browser':
+        from .service import installed
+        report['autostart_installed'] = installed(path)
     if backend == 'unselected':
         report.update(state='configuration_only', message='Configuration view only; choose a supported backend with kefir setup.')
         return report
@@ -138,10 +145,13 @@ def explain(path, value):
                 note='Policy explanation, not a packet-path measurement. Browser changes affect new proxied connections; device domains depend on the resolver snapshot.')
 
 
-def start(path):
+def start(path, foreground=False):
     data = config.read(path)
     backend = data.get('backend')
     if backend == 'mac-browser':
+        if not foreground:
+            from .service import start as background_start
+            return background_start(path)
         from .browser import main
         return main(['--config', str(path.resolve()), 'launch', '--tunnel', data['interface'],
                      '--interface', data.get('physical_interface','en0')])

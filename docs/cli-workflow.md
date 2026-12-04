@@ -1,43 +1,77 @@
 # Unified CLI workflow
 
-The intended product is configure once, then maintain the destination list through
-normal CLI commands or an agent. The unified configuration/status layer is now
-implemented for the experimental Mac modes. Persistent background startup and
-reliable adoption of a changed tunnel identity are **not yet implemented**.
+The Mac browser mode now has a per-user background service, optional login
+startup, and pinned VPN-service identity. Device-wide IPv4 routing still uses the
+foreground administrator-run companion; privileged background installation is
+unfinished. Linux backends remain explicitly opt-in foreground experiments.
+
+## Browser workflow
 
 ```sh
 kefir setup
 kefir start
-# In another terminal while the foreground mode runs:
+kefir open
 kefir add example.com
 kefir remove example.com
-kefir list
 kefir status
 kefir explain www.example.com
-kefir doctor
+kefir startup enable
 ```
 
-Setup detects macOS and installed Amnezia applications, finds an unambiguous VPN
-IPv4 default and physical default interface, and asks the user to confirm the
-current connection. It does not infer Amnezia ownership from an interface name.
-Ambiguous/missing connections stop setup without overwriting the policy. Browser
-mode requires the installed Google Chrome launcher. Existing lists are preserved;
-incompatible presets cannot be silently inverted into direct exceptions.
+Setup detects the app, an unambiguous VPN/physical default route, and the selected
+macOS VPN service. It asks you to confirm the connection and choose browser or
+device mode, preserves existing lists, and refuses incompatible preset direction
+changes. It saves one policy, normally `~/.config/kefir/config.json`. It does not
+start or disconnect the VPN. Browser setup requires Google Chrome and a verified
+VPN service identity; if service discovery fails, run setup in your normal terminal
+while connected. Root or sandboxed contexts may not see the same VPN state.
 
-Setup describes the choice between a dedicated hostname-aware browser and
-system-wide explicit IPv4 exceptions. The selected backend, interfaces, and list
-are stored in one file, normally `~/.config/kefir/config.json`. `kefir start` uses
-that selection: browser mode launches its separate Chrome profile; device mode
-runs the experimental companion and requires administrator access. It remains a
-foreground command. Use an absolute `--config` path when invoking through sudo,
-so root's home does not select a different policy. Background/startup support is
-not implied by saving setup.
+For browser mode, `start` loads a user launchd job and returns to the terminal.
+`open` starts it if necessary and opens a separate persistent Kefir Chrome profile.
+Normal browser windows remain unchanged. `add/remove/list/explain` use the same
+policy. Rules apply to new proxied connections, not existing pooled sockets.
+`stop` unloads the background service; `restart` stops and starts it. Neither
+command disconnects AmneziaWG. If a browser remains open while the proxy is stopped,
+new proxied requests fail rather than bypassing it.
 
-For custom configurations, put `--config /absolute/path.json` before the command.
-Existing `kefir browser` and `kefir mac` commands remain available for compatibility
-and testing. They may use separate legacy files. Unified setup does not silently
-merge or migrate those files. To adopt an existing file, explicitly use its path
-with setup, review the changes, then use that same path for start/add/status.
+`startup enable` registers the browser service for the current user's future
+logins and starts it now. `startup disable` removes that registration but leaves
+an existing session running until `stop`. `stop` alone does not disable login
+startup. `startup status` reports registration. This is user-login startup, not a
+system boot daemon before login. No sudo is used for browser service operations.
+
+For complete browser-service removal:
+
+```sh
+kefir startup disable
+kefir stop
+```
+
+This removes owned launchd registration files. Configuration, browser profile,
+and small diagnostic logs are preserved; deleting those is a separate user choice.
+A Homebrew uninstall hook and packaged upgrade lifecycle remain release work.
+
+## Connection changes
+
+Setup records the macOS network service UUID and provider identifier. The
+background browser worker verifies that this exact service is connected, obtains
+its current tunnel interface, and checks that it owns the VPN default route. It
+also discovers an unambiguous physical default interface. New proxy connections
+perform this check; the runtime observer repeats it periodically.
+
+The same service may reconnect with a new utun name/index, which is adopted only
+after these identity checks. Missing/ambiguous state, a disconnected service, or a
+different VPN owning the default pauses browser requests. The process stays alive
+and resumes when the selected service is available again. Existing TCP sessions
+may fail during transitions and are not migrated. Deleting/recreating the VPN
+profile changes its service UUID and requires setup again. Interface names alone
+are not treated as stable connection identity.
+
+The foreground device companion uses the same verification if its configuration
+contains a service identity; legacy test profiles without one retain their pinned
+interface behavior. The browser service is supervised by launchd and restarts
+following a process crash. The device companion retains its independent route
+cleanup watchdog; it is not restarted automatically by a privileged service.
 
 ## Agent interface
 
@@ -50,39 +84,39 @@ kefir explain www.example.com --json
 kefir doctor --json
 ```
 
-List/status/explain/mutation responses use a `schema: 1` JSON object. Mutations
-are idempotent; invalid batches do not write partially. Top-level add/remove use
-an advisory lock around read-modify-write to serialize agents/terminals, followed
-by atomic replacement. Other programs directly writing the file must coordinate
-separately. Failures return nonzero and JSON errors on stderr when `--json` was
-requested. Setup remains interactive; agents should not invent user preferences.
+List/status/explain/mutation responses use `schema: 1`. Mutations are idempotent;
+invalid batches do not write partially. Top-level add/remove serialize CLI
+read-modify-write operations with an advisory lock and atomic replacement. Other
+programs directly writing the file must coordinate separately. Errors are nonzero
+with JSON on stderr when requested. Setup remains interactive: agents should not
+invent user preferences. Put `--config /absolute/path.json` before the command to
+manage a non-default configuration.
 
-`add/remove` acknowledge that the list was **saved**, not that packet routing was
-verified. Browser rules affect new proxied connections; existing sockets retain
-their path. A running Mac device companion normally reloads within five seconds.
-Other modes may require explicit activation/restart. `explain` reports matching
-rules and the configured direction without doing DNS lookups or claiming an
-actual network measurement.
+Status associates a private heartbeat journal with the selected file, distinguishes
+running/paused/stopped/stale/unknown states, and compares policy fingerprints.
+It reports login registration independently of legacy saved autostart intent.
+It does not call a fresh process heartbeat proof of connectivity: the actual
+public exit remains unverified until a network test is run. Browser fingerprints
+reflect the last connection's policy, not all pooled connections. `explain` is a
+policy explanation, not a packet-path measurement. `doctor` includes detection
+and runtime observations.
 
-## Runtime observations
+Legacy `kefir browser` and `kefir mac` commands remain available and may use
+separate files. Unified setup does not silently merge them. Use an explicit path
+to reconfigure one, then keep that path consistent across management commands.
+`start --foreground` retains the legacy foreground path. Device mode requires
+administrator access and an absolute configuration path when using sudo.
 
-Browser sessions write a private per-configuration runtime journal beside the
-policy, with a periodic heartbeat and the policy hash last read by a connection.
-Only one browser proxy session may own a given configuration. Device mode includes
-its configuration identity and policy hash in the existing root-private journal.
-`status` associates these records with the selected file and checks process
-existence and heartbeat freshness. Missing, unreadable, stale, stopped, paused,
-and other-configuration states are distinguished. A stopped journal retaining
-route records is reported as needing recovery.
+## Current validation and limits
 
-A fresh heartbeat proves neither internet reachability nor the correct public
-exit IP. `connectivity_verified` remains false. Saved-policy/runtime hashes can
-expose pending changes; in browser mode the hash reflects the last connection's
-policy, not all existing pooled connections. Root-private device status may
-require administrator access; without it, state is unknown rather than stopped.
-`doctor` includes detection and the selected configuration's runtime observation.
+A temporary real launchd job was started on the development Mac, served a direct
+HTTPS test, restarted after SIGKILL, registered/unregistered for login, and stopped
+cleanly. Its test files were removed. Parser/unit tests cover changed tunnel
+indices for the same service, another provider/default VPN, and ownership checks.
+An actual logout/login and the broad sleep/reconnect matrix remain release tests;
+registration tests alone do not prove those transitions.
 
-Current boundary: setup and everyday commands are unified, but the user still
-starts the foreground process. Startup services, simple background stop/restart,
-robust connection identity, upgrade/uninstall cleanup, and IPv6 policy remain
-release work before the tool can honestly be called fire-and-forget.
+Browser mode is IPv4 TCP, limited to ports 80/443, with the documented proxy and
+service-domain limitations. Device mode has no kill switch or IPv6 management.
+Privileged device lifecycle, Homebrew installation/upgrades/uninstall, and broader
+VPN compatibility are still unfinished.

@@ -216,7 +216,9 @@ def run(path, interface, expected_tunnel, duration=None):
         raise ValueError('Physical interface must be en0, en1, etc.')
     if not re.fullmatch(r'utun[0-9]+', expected_tunnel):
         raise ValueError('Supply the current VPN interface, such as --tunnel utun10')
-    policy(path)
+    initial = policy(path)
+    from .connection import PinnedVPN
+    connection = PinnedVPN(initial['vpn_service']) if initial.get('vpn_service') else None
     fd = lock_owner()
     child = None
     log = None
@@ -252,6 +254,10 @@ def run(path, interface, expected_tunnel, duration=None):
             try:
                 data = policy(path)
                 mapping = dns.update(data['sites'])
+                if connection:
+                    links = connection()
+                    expected_tunnel, _ = links['vpn']
+                    interface, _ = links['direct']
                 tunnel = route('default').get('interface')
                 if tunnel != expected_tunnel:
                     raise ValueError('VPN interface changed or disconnected. Exceptions paused; restart with the verified tunnel interface')
