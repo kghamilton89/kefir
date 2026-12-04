@@ -13,7 +13,7 @@ This is a practical coverage target, not a measured market-share ranking:
 | --- | --- | --- |
 | WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Official WireGuard 1.0.16: service discovery, VPN exit, browser routing and the protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
 | OpenVPN | OpenVPN Connect using Network Extension | Connect 3.9.1: service discovery, browser routing and protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. |
-| IKEv2/IPsec | macOS built-in VPN client | Native IPsec discovery and real Chrome routing checks passed; protected device lifecycle remains pending. |
+| IKEv2/IPsec | macOS built-in VPN client | Native IPsec discovery, real Chrome routing and protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. |
 
 The [official WireGuard installation page](https://www.wireguard.com/install/)
 provides its macOS app. OpenVPN documents [Network Extension integration beginning
@@ -91,7 +91,7 @@ paths, independent watchdog recovery after SIGKILL, launchd restart, stop and
 uninstall all passed. Output ended with `DEVICE SERVICE TEST PASSED`. The helper
 directory and LaunchDaemon plist were independently verified absent afterward.
 This establishes the tested lifecycle on OpenVPN Connect 3.9.1, not every OpenVPN
-client. Boot, sleep/wake, IPv6 and native macOS IKEv2 acceptance remain pending.
+client. Boot, sleep/wake and IPv6 remain pending; native macOS IKEv2 evidence follows below.
 
 ## Native IKEv2 macOS checkpoint (2026-12-05)
 
@@ -112,5 +112,11 @@ new proxy requests after shutdown. Secure DNS was configured; destination DNS
 resolution occurred in Kefir's SOCKS5 proxy. This does not establish DoH
 interception. No system routes, system proxy or normal Chrome profile changed.
 Live service pinning resolved the correct IPsec and physical interfaces.
-The protected device-service test policy is prepared; its privileged lifecycle,
-crash recovery, boot, sleep/wake and IPv6 acceptance are still pending.
+The user subsequently ran the protected device-service test with `--crash`.
+Protected installation/start, ordinary-user add/status/remove, direct exception
+traffic (213.232.244.32) with control traffic remaining on VPN (188.166.33.175),
+independent watchdog cleanup after SIGKILL, launchd restart, stop and uninstall
+all passed. Output ended with `DEVICE SERVICE TEST PASSED`. The helper directory
+and LaunchDaemon plist were independently verified absent afterward. This
+establishes the tested native IKEv2 lifecycle, not every IPsec configuration.
+Real reconnect identity persistence, boot, sleep/wake and IPv6 remain unverified.
