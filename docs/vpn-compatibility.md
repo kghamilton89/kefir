@@ -11,7 +11,7 @@ This is a practical coverage target, not a measured market-share ranking:
 
 | Family | First macOS client target | Current Kefir evidence |
 | --- | --- | --- |
-| WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Official WireGuard 1.0.16: service discovery, VPN exit and browser routing passed; privileged device lifecycle remains pending. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
+| WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Official WireGuard 1.0.16: service discovery, VPN exit, browser routing and the protected device lifecycle (including SIGKILL recovery, restart and uninstall) passed. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
 | OpenVPN | OpenVPN Connect using Network Extension | Planned; no Kefir live client-compatibility claim yet. |
 | IKEv2/IPsec | macOS built-in VPN client | Planned; no Kefir live client-compatibility claim yet. |
 
@@ -27,7 +27,7 @@ A disposable DigitalOcean lab now has working WireGuard, OpenVPN and IKEv2
 servers. Isolated Linux containers completed authenticated connections and
 hostname HTTPS exit checks for all three on 2026-12-05. See
 [remote lab evidence](../lab/remote-vpn-lab.md). This validates the endpoint and
-transport; the macOS client rows above remain pending until actually tested.
+transport; Mac client evidence is recorded separately in the matrix above.
 
 ## Engineering order after guided setup
 
@@ -62,5 +62,14 @@ unlisted VPN traffic, live removal/restoration, and no direct fallback after
 proxy shutdown. Secure DNS was configured, but SOCKS5 destination resolution
 was performed by Kefir; this does not prove browser DoH requests were used.
 The browser test made no changes to system routes, system proxy or the normal
-Chrome profile. A separate empty device-test policy was prepared; the privileged
-WireGuard lifecycle test is pending interactive sudo execution.
+Chrome profile.
+
+The user subsequently ran the protected device-service test with `--crash` while
+connected through official WireGuard. Installation/start, ordinary-user
+add/status/remove, actual direct/VPN paths, independent SIGKILL watchdog cleanup,
+launchd restart, stop and uninstall all passed. The test ended with
+`DEVICE SERVICE TEST PASSED`. The helper directory and LaunchDaemon plist were
+independently checked and absent afterward. The measured VPN exit was
+188.166.33.175; the direct exception exit was 213.232.244.32. These observations
+apply to this tested client/OS setup, not every WireGuard client. Boot, sleep/wake,
+IPv6 coverage and the other Mac protocol clients remain unverified.
