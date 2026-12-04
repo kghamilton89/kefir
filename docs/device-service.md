@@ -1,9 +1,10 @@
 # Experimental privileged device service
 
-Implementation checkpoint, not a release-ready installer. No privileged service
-has been installed or live-tested as part of this checkpoint. The earlier live
-route, DNS and watchdog tests covered the foreground worker, not this launchd
-installation. A pinned private-runtime packaging path is now implemented; see
+Implementation checkpoint, not a release-ready installer. The live system-daemon
+check passed installation, ordinary-user list updates, routing, crash recovery,
+launchd restart and stop. Final uninstall exposed an ownership-lock exit race;
+a bounded retry is now implemented and regression-tested, with live confirmation
+still pending. See the evidence section in runtime-packaging.md. A pinned private-runtime packaging path is now implemented; see
 [runtime packaging and bounded validation](runtime-packaging.md). Live system-daemon
 validation and the remaining release acceptance sweep still require completion.
 

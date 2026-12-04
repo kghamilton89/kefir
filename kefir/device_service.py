@@ -4,6 +4,7 @@ The persistent daemon never imports from a checkout or Homebrew's writable prefi
 Installation requires a separately provisioned, root-owned Python >=3.11 runtime.
 """
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
@@ -224,12 +225,28 @@ def control(path, action):
     return 0
 
 
+def recover_after_stop(timeout=65):
+    """A stopped journal precedes process exit and release of the shared lock."""
+    from . import macos
+    deadline = time.monotonic()+timeout
+    while True:
+        try:
+            macos.recover()
+            return
+        except BlockingIOError as exc:
+            if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
+                raise
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Routes were reported stopped, but the worker/watchdog still holds the recovery lock. Helper preserved; retry uninstall after it exits.') from exc
+            time.sleep(.25)
+
+
 def uninstall(path):
     require_admin()
     control(path, 'stop')
     from . import macos
     if (macos.RUNTIME/'state.json').exists():
-        macos.recover()  # Also proves neither a worker nor its watchdog owns the lock.
+        recover_after_stop()  # Wait for process exit, then prove ownership is released.
     PLIST.unlink()
     shutil.rmtree(ROOT)
     print('Device service uninstalled. Your policy and VPN are unchanged.')

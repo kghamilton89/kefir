@@ -87,7 +87,13 @@ bundle extracted and relocated; 10 Mach-O files audited successfully; isolated
 Python and SSL imports worked; the unit suite passed under the bundled interpreter.
 The empty live-test policy was prepared without changing routes.
 
-The root system-daemon test has **not yet run**: interactive sudo authentication
-is required. Intel execution, system boot, sleep/wake and signed release packaging
-remain unverified. This document will be updated with actual test output rather
-than treating the available harness as a passing live test.
+The user ran the root daemon test on 2026-12-05: protected installation/start,
+ordinary-user add/status/remove, measured direct/VPN exits, SIGKILL watchdog
+recovery, launchd restart and stop all passed. Final uninstall exposed a race: the
+stopped journal was published just before the worker/watchdog released the
+ownership lock (EAGAIN). Uninstall now retries only lock contention for up to
+65 seconds; other recovery errors fail immediately, and timeout preserves the
+installation. Regression tests cover release-after-contention and timeout.
+Live uninstall and a complete rerun remain pending; this is not yet an overall
+acceptance pass. Intel execution, system boot, sleep/wake and signed release
+packaging remain unverified.

@@ -1,4 +1,5 @@
 import json
+import errno
 import os
 from pathlib import Path
 import tempfile
@@ -141,6 +142,33 @@ class DeviceServiceTests(unittest.TestCase):
              patch.object(macos, 'run') as run:
             service.serve()
             run.assert_not_called()
+
+    def test_uninstall_waits_for_watchdog_lock_release(self):
+        busy = BlockingIOError(errno.EAGAIN, 'busy')
+        with patch.object(macos, 'recover', side_effect=[busy, busy, None]) as recover, \
+             patch.object(service.time, 'sleep') as sleep:
+            service.recover_after_stop()
+            self.assertEqual(recover.call_count, 3)
+            self.assertEqual(sleep.call_count, 2)
+
+    def test_busy_lock_timeout_preserves_installation(self):
+        (self.folder/'state.json').write_text('{}')
+        busy = BlockingIOError(errno.EAGAIN, 'busy')
+        with patch.object(service, 'require_admin'), patch.object(service, 'control'), \
+             patch.object(macos, 'RUNTIME', self.folder), patch.object(macos, 'recover', side_effect=busy), \
+             patch.object(service.time, 'monotonic', side_effect=[0, 66]), \
+             patch.object(service.shutil, 'rmtree') as remove, patch.object(Path, 'unlink') as unlink:
+            with self.assertRaisesRegex(RuntimeError, 'still holds the recovery lock'):
+                service.uninstall(self.path)
+            remove.assert_not_called()
+            unlink.assert_not_called()
+
+    def test_recovery_errors_are_not_retried_as_lock_contention(self):
+        with patch.object(macos, 'recover', side_effect=PermissionError('denied')), \
+             patch.object(service.time, 'sleep') as sleep:
+            with self.assertRaises(PermissionError):
+                service.recover_after_stop()
+            sleep.assert_not_called()
 
 
 if __name__ == '__main__':
