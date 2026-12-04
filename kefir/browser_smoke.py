@@ -63,7 +63,7 @@ def browser_ip(root, port, host):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--tunnel', help='Verified AmneziaWG interface (default: current IPv4 default route)')
+    parser.add_argument('--tunnel', help='Verified VPN interface (default: current IPv4 default route)')
     parser.add_argument('--interface', default='en0')
     args = parser.parse_args()
     tunnel = args.tunnel or route('default').get('interface','')

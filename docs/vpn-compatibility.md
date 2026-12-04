@@ -11,7 +11,7 @@ This is a practical coverage target, not a measured market-share ranking:
 
 | Family | First macOS client target | Current Kefir evidence |
 | --- | --- | --- |
-| WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Standard WireGuard macOS acceptance remains pending. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
+| WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Official WireGuard 1.0.16: service discovery, VPN exit and browser routing passed; privileged device lifecycle remains pending. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
 | OpenVPN | OpenVPN Connect using Network Extension | Planned; no Kefir live client-compatibility claim yet. |
 | IKEv2/IPsec | macOS built-in VPN client | Planned; no Kefir live client-compatibility claim yet. |
 
@@ -51,3 +51,16 @@ transport; the macOS client rows above remain pending until actually tested.
 The Linux backend currently owns standalone WireGuard/AmneziaWG tunnel setup and
 policy routing; macOS adapter generalization does not automatically add Linux
 OpenVPN or IKEv2 support. Those need their own integration and tests.
+
+## WireGuard macOS checkpoint (2026-12-05)
+
+With the official WireGuard app 1.0.16 (`com.wireguard.macos`) connected to the
+lab endpoint, Kefir discovered the service identity and verified its current
+utun interface. Both baseline HTTPS services exited through the droplet. The
+real Chrome browser test passed direct parent-domain/subdomain selection,
+unlisted VPN traffic, live removal/restoration, and no direct fallback after
+proxy shutdown. Secure DNS was configured, but SOCKS5 destination resolution
+was performed by Kefir; this does not prove browser DoH requests were used.
+The browser test made no changes to system routes, system proxy or the normal
+Chrome profile. A separate empty device-test policy was prepared; the privileged
+WireGuard lifecycle test is pending interactive sudo execution.
