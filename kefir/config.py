@@ -17,7 +17,10 @@ def default_path():
 def target(value):
     value = value.strip().lower()
     try:
-        return str(ipaddress.ip_network(value, strict=False))
+        network = ipaddress.ip_network(value, strict=False)
+        if getattr(network.network_address, 'scope_id', None) is not None:
+            raise ValueError('Scoped addresses are not supported in destination policies')
+        return str(network)
     except ValueError:
         pass
     value = value.removesuffix(".")

@@ -17,6 +17,7 @@ import time
 import uuid
 import fcntl
 
+from .system_tools import executable, available, environment
 from .config import validate
 from .presets import effective_sites
 
@@ -30,7 +31,8 @@ DNS_PORT = 1053
 
 
 def command(args, *, text=None, check=True):
-    result = subprocess.run(args, input=text, capture_output=True, text=True, timeout=15)
+    args = [executable(args[0]), *args[1:]]
+    result = subprocess.run(args, input=text, capture_output=True, text=True, timeout=15, env=environment())
     if check and result.returncode:
         raise RuntimeError(f"{' '.join(args[:5])}: {result.stderr.strip() or 'command failed'}")
     return result
@@ -41,7 +43,7 @@ def ipjson(*args):
 
 
 def valid_interface(name):
-    if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,15}", name):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}", name):
         raise ValueError("A valid existing tunnel interface is required")
     return name
 
@@ -72,10 +74,12 @@ class Options:
 
     def validate(self):
         for value in (self.dns_direct, self.dns_vpn, self.probe):
-            ipaddress.ip_address(value)
+            address = ipaddress.ip_address(value)
+            if getattr(address, "scope_id", None) is not None:
+                raise ValueError("Scoped addresses are not supported for DNS/probe options")
         if ipaddress.ip_address(self.probe).version != 4:
             raise ValueError("--probe must be IPv4; use --probe6 for IPv6")
-        if self.probe6 and ipaddress.ip_address(self.probe6).version != 6:
+        if self.probe6 and (ipaddress.ip_address(self.probe6).version != 6 or getattr(ipaddress.ip_address(self.probe6), "scope_id", None) is not None):
             raise ValueError("--probe6 must be IPv6")
         if self.dns_direct == self.dns_vpn:
             raise ValueError("Direct and VPN DNS upstream addresses must differ")
@@ -84,7 +88,8 @@ class Options:
         for interface in self.lan:
             valid_interface(interface)
         for network in self.bypass:
-            ipaddress.ip_network(network, strict=False)
+            if getattr(ipaddress.ip_network(network, strict=False).network_address, "scope_id", None) is not None:
+                raise ValueError("Scoped bypass addresses are unsupported")
 
 
 class Engine:
@@ -173,9 +178,8 @@ class Engine:
             for path in ("/proc/sys/net/ipv4/ip_forward", "/proc/sys/net/ipv6/conf/all/forwarding"):
                 if Path(path).read_text().strip() != "1":
                     raise ValueError("Gateway forwarding must already be enabled for IPv4 and IPv6")
-        import shutil
         for tool in ("awg", "wg"):
-            if shutil.which(tool) and command([tool, "show", self.interface, "fwmark"], check=False).returncode == 0:
+            if available(tool) and command([tool, "show", self.interface, "fwmark"], check=False).returncode == 0:
                 self.wg = tool
                 break
         if not self.wg:
@@ -335,8 +339,8 @@ table inet {NFT} {{
             command(["nft", "-f", "-"], text=script)
             self.active = True
             self.dns_log = (self.directory / "dnsmasq.log").open("a")
-            self.dns = subprocess.Popen(["dnsmasq", "--keep-in-foreground", f"--conf-file={dns_path}"],
-                                        stdout=self.dns_log, stderr=self.dns_log)
+            self.dns = subprocess.Popen([executable("dnsmasq"), "--keep-in-foreground", f"--conf-file={dns_path}"],
+                                        stdout=self.dns_log, stderr=self.dns_log, env=environment())
             self.journal()
             time.sleep(0.2)
             if self.dns.poll() is not None:
@@ -395,6 +399,13 @@ table inet {NFT} {{
 
 
 def cleanup(state):
+    valid_interface(state['interface'])
+    if state.get('wg') not in (None, 'wg', 'awg'):
+        raise ValueError('Invalid tunnel tool in recovery journal')
+    if not re.fullmatch(r'kefir-[a-f0-9]{32}', state['token']):
+        raise ValueError('Invalid ownership token in recovery journal')
+    if state.get('original_mark') is not None and (type(state['original_mark']) is not int or not 0 <= state['original_mark'] <= 0xffffffff):
+        raise ValueError('Invalid original mark in recovery journal')
     table = command(["nft", "-j", "list", "table", "inet", NFT], check=False)
     if table.returncode == 0:
         objects = json.loads(table.stdout)["nftables"]

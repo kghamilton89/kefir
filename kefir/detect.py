@@ -10,6 +10,13 @@ import plistlib
 def inspect():
     system = platform.system()
     tools = {name: bool(shutil.which(name)) for name in ("ip", "nft", "dnsmasq", "awg", "wg", "systemctl")}
+    if system == 'Linux':
+        from .system_tools import available, executable, environment
+        for name in tools:
+            try:
+                tools[name] = available(name)
+            except (OSError, ValueError):
+                tools[name] = False
     interfaces = []
     errors = []
     apple_apps = []
@@ -56,7 +63,7 @@ def inspect():
                 errors.append('Could not identify the VPN service for reconnect tracking')
     if system == "Linux" and tools["ip"]:
         try:
-            result = subprocess.run(["ip", "-j", "link", "show"], capture_output=True, text=True, timeout=5, check=True)
+            result = subprocess.run([executable("ip"), "-j", "link", "show"], capture_output=True, text=True, timeout=5, check=True, env=environment())
             interfaces = [x["ifname"] for x in json.loads(result.stdout)]
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
             errors.append(f"Could not inspect interfaces: {type(exc).__name__}")
