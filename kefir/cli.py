@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 from . import __version__
 from . import config
+from . import presets
 from .detect import inspect
 from .plan import build
 
@@ -18,7 +19,7 @@ def yes(question, default=True):
         print("Please enter yes or no.")
 
 
-def setup(path):
+def setup(path, country=None):
     env = inspect()
     print(f"Kefir {__version__} — configuration preview\nDetected: {env['system']}")
     print("This alpha saves your choices. It does not change routing, DNS, or firewall rules.")
@@ -44,6 +45,10 @@ def setup(path):
             "routing": "listed-vpn", "subdomains": True,
             "on_disconnect": "block", "autostart": False,
             "sites": previous["sites"] if previous else []}
+    if previous:
+        for key in ("presets", "preset_exclusions"):
+            if key in previous:
+                data[key] = previous[key]
     if mode != "server":
         print("You can route listed destinations through VPN, or use the list as direct-connection exceptions.")
         data["routing"] = "listed-vpn" if yes("Send only listed destinations through VPN?") else "listed-direct"
@@ -51,23 +56,97 @@ def setup(path):
         print("If VPN drops, protected traffic can be blocked or allowed over the normal connection.")
         data["on_disconnect"] = "block" if yes("Block traffic intended for VPN when the tunnel drops?") else "direct"
         data["autostart"] = yes("Request automatic startup after reboot when live support is available?")
+    if country:
+        show_preset(country)
+        data = presets.attach(data, country)
+    data = config.validate(data)
     print(json.dumps(data, indent=2))
     if yes("Save these choices? No network changes will be made."):
         config.write(path, data)
         print(f"Saved to {path}. Add sites with kefir add example.com; review with kefir plan.")
+        print("Country presets: kefir preset list; kefir preset add ru (preview and confirm).")
+
+
+def list_presets():
+    print("Country presets — optional starter lists, not live blocking measurements")
+    for item in presets.catalog():
+        print(f"{item['code']:2}  {item['name']:22} {item['kind']:22} {len(item['domains']):3} domains")
+    print("Review one with kefir preset show CODE. No network probing or location lookup is performed.")
+
+
+def show_preset(country):
+    item = presets.get(country)
+    print(f"{item['name']} ({item['code']}) — {item['kind']}")
+    print(f"Revision {item['revision']}; sources reviewed {item['reviewed']}")
+    print(item["context"])
+    print(item["evidence_period"])
+    print("Suggested services: " + (", ".join(item["service_names"]) or "none; information only"))
+    print("Direction: through VPN; includes subdomains.")
+    print("Domains:\n" + ("\n".join("  " + x for x in item["domains"]) or "  (none)"))
+    print("Sources:\n" + "\n".join("  " + x for x in item["sources"]))
+    print(item["limitations"])
+    print("Messaging apps/calls may use direct IPs. Shared service domains can include other features.")
+
+
+def manage_preset(args):
+    action = args.action or "list"
+    if action == "list":
+        list_presets()
+        return
+    if action == "show":
+        show_preset(args.country)
+        return
+    data = config.read(args.config)
+    if action == "add":
+        proposed = presets.attach(data, args.country)
+        show_preset(args.country)
+    else:
+        proposed = presets.detach(data, args.country)
+    before, after = set(presets.effective_sites(data)), set(presets.effective_sites(proposed))
+    print(f"Effective list: +{len(after - before)} / -{len(before - after)} domains; {len(after)} total destinations.")
+    print("Manual entries and saved preset exclusions are preserved. Network settings stay unchanged.")
+    if getattr(args, "yes", False) or yes("Save this preset change?", False):
+        config.write(args.config, proposed)
+        print("Saved. Use kefir list or kefir plan to review the effective list.")
+
+
+def edit_sites(data, targets, adding):
+    current = set(data["sites"])
+    exclusions = set(data.get("preset_exclusions", []))
+    attached = presets.attached_sites(data)
+    if adding:
+        data["sites"] = sorted(current | targets)
+        exclusions -= targets
+    else:
+        # Exact-entry removal is not a subdomain bypass rule. Do not claim it is.
+        remaining = (current | attached) - exclusions - targets
+        for name in targets:
+            if "/" not in name:
+                parent = next((x for x in sorted(remaining) if "/" not in x and name.endswith("." + x)), None)
+                if parent and data["subdomains"]:
+                    raise ValueError(f"{name} is still covered by {parent}. Remove that list entry; subdomain bypass exceptions are not implemented.")
+        data["sites"] = sorted(current - targets)
+        exclusions |= targets & attached
+    if exclusions or "preset_exclusions" in data:
+        data["preset_exclusions"] = sorted(exclusions)
+    return data
 
 
 def menu():
-    print("Kefir\n1. Set up\n2. Add a site\n3. Remove a site\n4. List sites\n5. Status\n6. Review plan\n7. Diagnose\n0. Exit")
-    options = {"1": "setup", "2": "add", "3": "remove", "4": "list", "5": "status", "6": "plan", "7": "doctor"}
+    print("Kefir\n1. Set up\n2. Add a site\n3. Remove a site\n4. List sites\n5. Status\n6. Review plan\n7. Diagnose\n8. Country presets\n0. Exit")
+    options = {"1": "setup", "2": "add", "3": "remove", "4": "list", "5": "status", "6": "plan", "7": "doctor", "8": "preset"}
     while True:
         choice = input("Choose: ").strip()
         if choice == "0":
             return None, []
         if choice in options:
             command = options[choice]
+            if command == "preset":
+                list_presets()
+                country = input("Country name/code to preview and add (blank to return): ").strip()
+                return command, [country] if country else []
             return command, [input("Domain or IP/CIDR: ")] if command in ("add", "remove") else []
-        print("Choose a number from 0 to 7.")
+        print("Choose a number from 0 to 8.")
 
 
 def main(argv=None):
@@ -75,10 +154,19 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--config", type=Path, default=config.default_path())
     subs = parser.add_subparsers(dest="command")
-    for name in ("setup", "list", "status", "doctor", "plan", "apply"):
+    subs.add_parser("setup").add_argument("--preset", metavar="COUNTRY", help="Preview a country preset during setup")
+    for name in ("list", "status", "doctor", "plan", "apply"):
         subs.add_parser(name)
     for name in ("add", "remove"):
         subs.add_parser(name).add_argument("targets", nargs="+")
+    preset_parser = subs.add_parser("preset", help="Review and manage country starter lists")
+    actions = preset_parser.add_subparsers(dest="action")
+    actions.add_parser("list")
+    for action in ("show", "add", "remove"):
+        child = actions.add_parser(action)
+        child.add_argument("country")
+        if action != "show":
+            child.add_argument("--yes", action="store_true", help="Save without interactive confirmation")
     args = parser.parse_args(argv)
     try:
         if args.command is None:
@@ -86,10 +174,15 @@ def main(argv=None):
                 parser.print_help()
                 return 0
             args.command, args.targets = menu()
+            if args.command == "preset":
+                args.action = "add" if args.targets else "list"
+                args.country = args.targets[0] if args.targets else None
         if args.command is None:
             return 0
         if args.command == "setup":
-            setup(args.config)
+            setup(args.config, getattr(args, "preset", None))
+        elif args.command == "preset":
+            manage_preset(args)
         elif args.command == "doctor":
             print(json.dumps(inspect(), indent=2))
         elif args.command == "apply":
@@ -98,14 +191,13 @@ def main(argv=None):
             data = config.read(args.config)
             if args.command in ("add", "remove"):
                 targets = {config.target(x) for x in args.targets}
-                current = set(data["sites"])
-                data["sites"] = sorted(current | targets if args.command == "add" else current - targets)
+                data = edit_sites(data, targets, args.command == "add")
                 config.write(args.config, data)
-                print(f"Saved {len(data['sites'])} destination(s). Routing has not been applied.")
+                print(f"Saved {len(presets.effective_sites(data))} effective destination(s). Routing has not been applied.")
             elif args.command == "list":
-                print("\n".join(data["sites"]) or "No destinations yet. Use kefir add example.com.")
+                print("\n".join(presets.effective_sites(data)) or "No destinations yet. Use kefir add example.com.")
             elif args.command == "status":
-                print(f"Mode: {data['mode']}\nPolicy: {data['routing']}\nDestinations: {len(data['sites'])}\nState: saved only; no live network management")
+                print(f"Mode: {data['mode']}\nPolicy: {data['routing']}\nDestinations: {len(presets.effective_sites(data))}\nCountry presets: {', '.join(data.get('presets', {})) or 'none'}\nState: saved only; no live network management")
             elif args.command == "plan":
                 print(json.dumps(build(data, inspect()), indent=2))
         return 0

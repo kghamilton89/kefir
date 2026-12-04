@@ -7,6 +7,8 @@
 - Read-only environment discovery and explicit capability reporting.
 - A JSON policy plan with blockers and required preflight checks.
 - A menu and CLI usable without root or a VPN connection.
+- Sixteen sourced country profiles, with preview, opt-in snapshots, and personal
+  list exclusions; fifteen installable starter lists and one connectivity advisory.
 
 ## Milestone 2: Linux device networking
 

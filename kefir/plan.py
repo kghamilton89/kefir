@@ -1,12 +1,13 @@
 """Produce a reviewable policy plan, never executable firewall commands."""
 import ipaddress
 from .config import validate
+from .presets import effective_sites
 
 
 def build(data, environment):
     data = validate(data)
     domains, ipv4, ipv6 = [], [], []
-    for site in data["sites"]:
+    for site in effective_sites(data):
         try:
             network = ipaddress.ip_network(site)
             (ipv4 if network.version == 4 else ipv6).append(site)

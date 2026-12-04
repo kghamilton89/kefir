@@ -51,6 +51,33 @@ def validate(data):
         raise ValueError("sites must be a list of domains or IP/CIDRs")
     data = dict(data)
     data["sites"] = sorted(set(target(x) for x in sites))
+    presets = data.get("presets", {})
+    if not isinstance(presets, dict):
+        raise ValueError("presets must be an object")
+    normalized = {}
+    for code, item in presets.items():
+        if not re.fullmatch(r"[a-z]{2}", code) or not isinstance(item, dict):
+            raise ValueError("Invalid country preset snapshot")
+        if type(item.get("revision")) is not int or item["revision"] < 1:
+            raise ValueError("Invalid preset revision")
+        domains = item.get("domains")
+        if not isinstance(domains, list) or not all(isinstance(x, str) for x in domains):
+            raise ValueError("Invalid preset domains")
+        sources = item.get("sources")
+        if not isinstance(sources, list) or not all(isinstance(x, str) and x.startswith("https://") for x in sources):
+            raise ValueError("Invalid preset sources")
+        if not isinstance(item.get("reviewed"), str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", item["reviewed"]):
+            raise ValueError("Invalid preset review date")
+        normalized[code] = dict(item, domains=sorted(set(target(x) for x in domains)))
+    exclusions = data.get("preset_exclusions", [])
+    if not isinstance(exclusions, list) or not all(isinstance(x, str) for x in exclusions):
+        raise ValueError("preset_exclusions must be a list")
+    if presets and (data["mode"] == "server" or data["routing"] != "listed-vpn" or not data["subdomains"]):
+        raise ValueError("Active country presets require device/gateway, listed-vpn, and subdomains. Remove presets before changing those choices.")
+    if "presets" in data:
+        data["presets"] = normalized
+    if "preset_exclusions" in data:
+        data["preset_exclusions"] = sorted(set(target(x) for x in exclusions))
     return data
 
 

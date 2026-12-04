@@ -4,7 +4,7 @@ Guided routing configuration for Amnezia users. Answer plain-language questions,
 then manage your destination list with `kefir add` and `kefir remove`.
 
 **Status: early configuration prototype, not a working VPN routing manager yet.**
-The wizard, persistent lists, capability detection, and policy preview work.
+The wizard, persistent lists, country presets, capability detection, and policy preview work.
 This release does **not** change DNS, routes, firewall rules, NAT, or startup services.
 `kefir apply` deliberately exits with an error. Saved disconnect settings provide
 no protection until a live backend is implemented and enabled.
@@ -45,6 +45,27 @@ Domains are normalized, including internationalized domain names. IP addresses
 and IPv4/IPv6 CIDRs are accepted. URLs, paths, ports, and wildcard syntax are rejected.
 Subdomain inclusion is a separate setup choice. A domain is not automatically a
 complete service bundle: video, login, and CDN hosts may need separate entries.
+
+## Country presets
+
+Preview optional country lists, then save one with confirmation:
+
+```sh
+kefir preset list
+kefir preset show china
+kefir preset add ru
+kefir preset remove ru
+```
+
+Or start with `kefir setup --preset cn`. Sixteen profiles cover China, Russia,
+Iran, North Korea, Türkiye, Belarus, Myanmar, Pakistan, Vietnam, UAE, Egypt,
+Saudi Arabia, Kazakhstan, USA, UK, and France. North Korea is information-only;
+US/UK/France are optional privacy starters. Presets do not defeat VPN protocol
+blocking or restore internet access during a shutdown.
+
+Enabled lists are saved as snapshots. Manual entries and personal list exclusions
+survive preset changes. See [preset documentation and sources](docs/presets.md)
+for exact behavior and coverage limits. Live routing remains unimplemented.
 
 ## Intended deployment roles
 
