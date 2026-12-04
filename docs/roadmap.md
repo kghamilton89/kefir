@@ -1,0 +1,55 @@
+# Implementation roadmap
+
+## Milestone 1: configuration prototype (implemented)
+
+- Guided role selection and yes/no policy questions.
+- Domain, IPv4, and IPv6 list editing with validation and atomic persistence.
+- Read-only environment discovery and explicit capability reporting.
+- A JSON policy plan with blockers and required preflight checks.
+- A menu and CLI usable without root or a VPN connection.
+
+## Milestone 2: Linux device networking
+
+Start with Debian/Ubuntu and a pre-existing standalone AmneziaWG tunnel whose
+routes are explicitly managed by Kefir. Separately investigate the AmneziaVPN
+desktop application's supported integration mechanisms. Do not modify undocumented
+application databases or let two independent managers compete over default routes.
+
+1. Inspect actual routes/rules, tunnel endpoints, resolver ownership, firewall
+   managers, IPv6 connectivity, and existing kill switches.
+2. Allocate isolated nftables tables, routing tables, priorities, and mark bits.
+   Never flush unrelated rules. Preserve endpoint and local-network access.
+3. Integrate DNS-driven destination sets. Define cache lifetime and refresh
+   semantics. Account for cached addresses, shared IPs, subdomains, DNS over HTTPS,
+   and service dependencies. Do not promise perfect domain isolation from IP sets.
+4. Implement both routing policies and explicit fail-open/fail-closed behavior.
+   Address IPv6 before claiming leak prevention.
+5. Implement persistent rollback and a recovery watchdog before live apply.
+   Installation/reconfiguration must survive failure and preserve management access.
+6. Exercise actual packet paths in Linux network namespaces. Verify reconnects,
+   DNS changes, tunnel disappearance, reboot, rollback, and uninstall. Then test
+   with a real AmneziaWG server and the supported desktop client version.
+
+## Milestone 3: gateways and firmware
+
+Add LAN selection, forwarding policies, and NAT only where the topology requires
+it. Verify traffic from a separate LAN namespace, preservation of DHCP/local DNS,
+and router management access. OpenWrt must integrate with its firewall/resolver
+lifecycle; Keenetic needs its own integration and packaging. Python may be too
+heavy or unavailable on some routers; revisit language/packaging before promising
+low-memory hardware support.
+
+## Milestone 4: server operations and other desktops
+
+Define server-specific tasks before implementing its wizard: inspect Amnezia
+containers, forwarding/NAT, and management access. Server mode cannot decide
+which traffic bypasses the tunnel at a remote client. Windows and macOS need
+separate networking adapters. Investigate mobile platform permissions first.
+
+## Publication
+
+Publish this milestone as a prototype, without an install-and-forget claim.
+Create a public `kefir` repository on the chosen Codeberg account, then push the
+local `main` branch. Codeberg disables push-to-create; the repository must exist.
+Do not advertise an untested curl-to-root installer. Add release artifacts and
+Codeberg CI once supported platforms and runner access are established.
