@@ -143,6 +143,19 @@ class DeviceServiceTests(unittest.TestCase):
             service.serve()
             run.assert_not_called()
 
+    def test_running_trial_checks_wall_clock_after_wake(self):
+        record = dict(config=str(self.path), uid=os.getuid(), vpn_service=IDENTITY, expires_at=100)
+        def running(*args, **kwargs):
+            with patch.object(service.time, 'time', return_value=101):
+                with self.assertRaisesRegex(ValueError, 'expired'):
+                    kwargs['policy_loader']()
+        with patch.object(service, 'require_admin'), patch.object(service, 'registration', return_value=record), \
+             patch.object(macos, 'RUNTIME', self.folder/'absent'), patch.object(macos, 'PUBLIC_STATUS'), \
+             patch.object(macos, 'WATCHDOG_COMMAND'), patch.object(service.signal, 'signal'), \
+             patch.object(service.time, 'time', return_value=50), patch.object(macos, 'run', side_effect=running) as run:
+            service.serve()
+            run.assert_called_once()
+
     def test_uninstall_waits_for_watchdog_lock_release(self):
         busy = BlockingIOError(errno.EAGAIN, 'busy')
         with patch.object(macos, 'recover', side_effect=[busy, busy, None]) as recover, \

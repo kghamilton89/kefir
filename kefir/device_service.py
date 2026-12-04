@@ -132,8 +132,8 @@ def install(path, python=None, archive=None, trial_seconds=None):
     uid = int(os.environ.get('SUDO_UID', '-1'))
     if uid <= 0:
         raise ValueError('Install from the intended user account using sudo; SUDO_UID is required')
-    if trial_seconds is not None and not 30 <= trial_seconds <= 600:
-        raise ValueError('A bounded service trial must last 30–600 seconds')
+    if trial_seconds is not None and not 30 <= trial_seconds <= 7200:
+        raise ValueError('A bounded service trial must last 30–7200 seconds')
     if ROOT.exists() or PLIST.exists() or PLIST.is_symlink():
         raise ValueError('An installation already exists; uninstall it before replacing helper code')
     path = path.resolve()
@@ -257,7 +257,10 @@ def serve():
     require_admin()
     record = registration()
     path = Path(record['config'])
-    load = lambda: read_policy(path, record['uid'], record['vpn_service'])
+    def load():
+        if time.time() >= record.get('expires_at', float('inf')):
+            raise ValueError('Bounded service trial expired')
+        return read_policy(path, record['uid'], record['vpn_service'])
     from . import macos
     macos.PUBLIC_STATUS = ROOT/'status.json'
     # Recover a previous interrupted run. A surviving watchdog retains the lock;

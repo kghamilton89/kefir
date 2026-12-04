@@ -127,3 +127,7 @@ Inspired by the approachable command-line experience of
 with KVAS, Amnezia, or WireGuard is implied. Initial code is written independently.
 
 License: [MIT](LICENSE).
+
+Guided installed-service reconnect, sleep, network-change and reboot checks are
+documented in [lifecycle acceptance](docs/lifecycle-acceptance.md). The harness
+records individual event evidence; its existence is not a live acceptance pass.
