@@ -3,7 +3,9 @@
 Implementation checkpoint, not a release-ready installer. No privileged service
 has been installed or live-tested as part of this checkpoint. The earlier live
 route, DNS and watchdog tests covered the foreground worker, not this launchd
-installation. Runtime packaging and the release acceptance sweep remain required.
+installation. A pinned private-runtime packaging path is now implemented; see
+[runtime packaging and bounded validation](runtime-packaging.md). Live system-daemon
+validation and the remaining release acceptance sweep still require completion.
 
 ## Boundary
 
@@ -18,8 +20,9 @@ library dependency chain; that dependency chain must be reviewed in packaging.
 A normal user-writable Homebrew interpreter or checkout is refused for persistent
 privileged execution. Do not fix this by recursively changing ownership of the
 Homebrew prefix. The current machine's Apple developer-tools Python is too old.
-A separately protected, maintained runtime is a packaging prerequisite; a small
-native helper remains an alternative if that produces a better distribution.
+The recommended installer path now uses a pinned standalone runtime archive,
+verified and extracted into the protected helper directory. The advanced external
+`--python` option remains available with filesystem ownership checks.
 
 The installer pins the authorized user's UID, absolute policy path and VPN service
 identity. The worker only accepts a bounded regular JSON file owned by that user,
@@ -33,13 +36,13 @@ The supported policy remains explicit public IPv4 destinations, at most 64
 entries/resolved addresses, direct exceptions, no kill switch and no subdomain
 expansion. No new IPv6, DNS interception or app-wide domain coverage is implied.
 
-## Lifecycle once a protected runtime is packaged
+## Lifecycle with the protected runtime
 
 Use the explicit user configuration path with sudo. Example placeholders below
 are not a currently published installer or a request to run them on a live Mac:
 
 ```sh
-sudo /absolute/path/to/kefir --config /Users/USER/.config/kefir/config.json device-service install --python /protected/runtime/bin/python3
+sudo /absolute/path/to/kefir --config /Users/USER/.config/kefir/config.json device-service install --runtime-archive /absolute/path/to/verified-python.tar.gz
 kefir start
 kefir add example.com
 kefir status --json

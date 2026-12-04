@@ -126,18 +126,23 @@ def specification(python):
                 EnvironmentVariables={'PATH':'/usr/bin:/bin:/usr/sbin:/sbin'}, Umask=0o077)
 
 
-def install(path, python):
+def install(path, python=None, archive=None, trial_seconds=None):
     require_admin()
     uid = int(os.environ.get('SUDO_UID', '-1'))
     if uid <= 0:
         raise ValueError('Install from the intended user account using sudo; SUDO_UID is required')
+    if trial_seconds is not None and not 30 <= trial_seconds <= 600:
+        raise ValueError('A bounded service trial must last 30–600 seconds')
     if ROOT.exists() or PLIST.exists() or PLIST.is_symlink():
         raise ValueError('An installation already exists; uninstall it before replacing helper code')
     path = path.resolve()
     initial = read_policy(path, uid, None)
     from .connection import PinnedVPN
     PinnedVPN(initial.get('vpn_service'))
-    python = runtime_check(python)
+    if (python is None) == (archive is None):
+        raise ValueError('Supply exactly one of --runtime-archive or --python')
+    if python is not None:
+        python = runtime_check(python)
     # Parent creation is restricted to root-owned locations; never follow a user-owned tree.
     parent = ROOT.parent
     protected(parent.parent)
@@ -145,8 +150,15 @@ def install(path, python):
     protected(parent)
     protected(PLIST.parent)
     ROOT.mkdir(mode=0o755)
+    ROOT.chmod(0o755)
     created_plist = False
     try:
+        if archive is not None:
+            from .runtime_bundle import stage, pin
+            report = stage(archive, ROOT/'runtime')
+            python = runtime_check(ROOT/'runtime/bin/python3')
+            (ROOT/'runtime-audit.json').write_text(json.dumps(dict(archive=pin(), native=report), indent=2))
+            (ROOT/'runtime-audit.json').chmod(0o644)
         package = ROOT/'code/kefir'
         package.mkdir(parents=True, mode=0o755)
         (ROOT/'code').chmod(0o755)
@@ -158,6 +170,8 @@ def install(path, python):
         (ROOT/'entry.py').write_text(ENTRY)
         (ROOT/'entry.py').chmod(0o644)
         record = dict(schema=1, uid=uid, config=str(path), vpn_service=initial['vpn_service'], python=str(python))
+        if trial_seconds is not None:
+            record['expires_at'] = time.time()+trial_seconds
         (ROOT/'registration.json').write_text(json.dumps(record))
         (ROOT/'registration.json').chmod(0o644)
         with PLIST.open('xb') as stream:
@@ -228,20 +242,24 @@ def serve():
     path = Path(record['config'])
     load = lambda: read_policy(path, record['uid'], record['vpn_service'])
     from . import macos
+    macos.PUBLIC_STATUS = ROOT/'status.json'
     # Recover a previous interrupted run. A surviving watchdog retains the lock;
     # launchd retries after the watchdog's lease has expired.
     if (macos.RUNTIME/'state.json').exists():
         macos.recover()
     # Ensure all helper subprocess imports use the protected snapshot.
     macos.WATCHDOG_COMMAND = [sys.executable, '-I', '-S', str(ROOT/'entry.py'), 'watchdog']
-    macos.PUBLIC_STATUS = ROOT/'status.json'
     def stopping(signum, frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stopping)
     try:
+        remaining = record.get('expires_at', float('inf')) - time.time()
+        if remaining <= 0:
+            return
         # Interfaces are validated again by PinnedVPN on every reconciliation.
         initial = load()
-        macos.run(path, initial['physical_interface'], initial['interface'], policy_loader=load)
+        macos.run(path, initial['physical_interface'], initial['interface'],
+                  duration=remaining if 'expires_at' in record else None, policy_loader=load)
     except KeyboardInterrupt:
         pass
 
@@ -251,15 +269,16 @@ def main():
     parser.add_argument('action', choices=('install','uninstall','_serve'))
     parser.add_argument('--config', type=Path)
     parser.add_argument('--python', type=Path, help='Root-owned Python >=3.11 interpreter; user-writable Homebrew Python is refused')
+    parser.add_argument('--runtime-archive', type=Path, help='Pinned standalone Python archive, downloaded as the normal user')
     args = parser.parse_args()
     if args.action == '_serve':
         serve()
     elif args.config is None:
         parser.error('--config is required')
     elif args.action == 'install':
-        if args.python is None:
-            parser.error('--python is required')
-        install(args.config, args.python)
+        if (args.python is None) == (args.runtime_archive is None):
+            parser.error('Supply exactly one of --python or --runtime-archive')
+        install(args.config, args.python, args.runtime_archive)
     else:
         uninstall(args.config)
 

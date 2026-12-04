@@ -133,6 +133,15 @@ class DeviceServiceTests(unittest.TestCase):
                 service.runtime_check(Path('/protected/python'))
             self.assertEqual(run.call_args.args[0][1:3], ['-I', '-S'])
 
+    def test_expired_trial_never_applies_routes(self):
+        record = dict(config=str(self.path), uid=os.getuid(), vpn_service=IDENTITY, expires_at=1)
+        with patch.object(service, 'require_admin'), patch.object(service, 'registration', return_value=record), \
+             patch.object(macos, 'RUNTIME', self.folder/'absent'), patch.object(macos, 'PUBLIC_STATUS'), \
+             patch.object(macos, 'WATCHDOG_COMMAND'), patch.object(service.signal, 'signal'), \
+             patch.object(macos, 'run') as run:
+            service.serve()
+            run.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

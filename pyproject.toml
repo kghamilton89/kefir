@@ -14,3 +14,6 @@ kefir = "kefir.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["kefir*"]
+
+[tool.setuptools.package-data]
+kefir = ["runtime-manifest.json"]

@@ -179,7 +179,8 @@ def main(argv=None):
     startup.add_argument('action', choices=('enable','disable','status'))
     device = subs.add_parser('device-service', help='Install/remove the experimental protected macOS device helper')
     device.add_argument('action', choices=('install','uninstall'))
-    device.add_argument('--python', type=Path, help='Protected root-owned Python >=3.11 runtime (required for install)')
+    device.add_argument('--python', type=Path, help='Advanced: existing protected root-owned Python >=3.11 runtime')
+    device.add_argument('--runtime-archive', type=Path, help='Pinned standalone Python archive for a protected private runtime')
     why = subs.add_parser('explain', help='Explain a hostname/IP policy without claiming actual traffic measurement')
     why.add_argument('target')
     why.add_argument('--json', action='store_true')
@@ -237,9 +238,7 @@ def main(argv=None):
             from . import device_service
             if args.action == 'uninstall':
                 return device_service.uninstall(args.config)
-            if args.python is None:
-                raise ValueError('Installation requires --python pointing to a protected root-owned Python >=3.11 runtime')
-            return device_service.install(args.config, args.python)
+            return device_service.install(args.config, args.python, args.runtime_archive)
         elif args.command in ('stop','restart','open','startup'):
             from . import service
             from . import device_service
