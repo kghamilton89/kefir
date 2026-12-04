@@ -34,3 +34,7 @@ classification, gateway forwarding/NAT, disconnect/reconnect, crash recovery,
 rollback, and preservation of unrelated firewall state. Passing these tests does
 not establish compatibility with the Amnezia desktop app, a particular server,
 router firmware, or a censored network.
+
+For real external protocol endpoints and disposable client containers, see
+[the remote VPN lab](remote-vpn-lab.md). Its transport checks do not replace
+Kefir backend or macOS client acceptance.

@@ -21,6 +21,14 @@ with Connect 3.9.0](https://openvpn.net/connect-docs/macos-network-extension/).
 Apple documents [IKEv2 configuration](https://support.apple.com/guide/deployment/ikev2-vpn-declarative-configuration-depdeca2fabe/web).
 These establish candidate integrations, not a passing Kefir test.
 
+## Remote endpoint readiness
+
+A disposable DigitalOcean lab now has working WireGuard, OpenVPN and IKEv2
+servers. Isolated Linux containers completed authenticated connections and
+hostname HTTPS exit checks for all three on 2026-12-05. See
+[remote lab evidence](../lab/remote-vpn-lab.md). This validates the endpoint and
+transport; the macOS client rows above remain pending until actually tested.
+
 ## Engineering order after guided setup
 
 1. Capture sanitized discovery/route fixtures for each client. Establish whether

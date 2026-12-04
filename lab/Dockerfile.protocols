@@ -1,0 +1,10 @@
+FROM debian:bookworm-slim
+RUN apt-get update -qq && apt-get install -y --no-install-recommends \
+    python3 iproute2 iputils-ping curl wireguard-tools openvpn openssl \
+    strongswan-charon strongswan-swanctl libcharon-extra-plugins ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /work
+CMD ["sleep", "infinity"]
+RUN apt-get update -qq && apt-get install -y --no-install-recommends \
+    libstrongswan-standard-plugins libstrongswan-extra-plugins \
+    && rm -rf /var/lib/apt/lists/*
