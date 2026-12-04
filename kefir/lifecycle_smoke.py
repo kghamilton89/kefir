@@ -79,6 +79,33 @@ def evidence(record):
                 tunnel=links['vpn'][0], physical=links['direct'][0], gateway=direct_route.get('gateway'))
 
 
+def preflight(record):
+    """Retry transient probe errors before asking for disruption; retain evidence."""
+    observation = dict(at=time.time(), attempts=[], status='checking')
+    record.setdefault('preflights', []).append(observation)
+    save(record)
+    for attempt in range(3):
+        try:
+            result = evidence(record)
+            observation.update(status='passed', evidence=result)
+            save(record)
+            return result
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            observation['attempts'].append(dict(at=time.time(), error=str(exc)))
+            save(record)
+            if attempt < 2:
+                print('Preflight probe failed; retrying in 2 seconds. Keep the selected VPN connected.', flush=True)
+                time.sleep(2)
+        except ValueError as exc:
+            observation.update(status='failed', error=str(exc))
+            save(record)
+            raise
+    observation['status'] = 'failed'
+    save(record)
+    raise RuntimeError('Preflight failed after 3 attempts; no manual event was tested. '
+                       'The helper remains installed. Retry the step or run cleanup.')
+
+
 def recover(record):
     started = time.monotonic()
     samples = []
@@ -186,7 +213,7 @@ def step(record, event):
     check_registration(record)
     if time.time() >= record['expires_at']:
         raise ValueError('Trial expired; clean up and begin a new run')
-    before = evidence(record)
+    before = preflight(record)
     result = dict(event=event, started_at=time.time(), before=before, action_evidence='user-reported')
     record['events'].append(result)
     save(record)
@@ -233,7 +260,7 @@ def step(record, event):
 
 
 def arm_reboot(record):
-    record['pre_reboot'] = evidence(record)
+    record['pre_reboot'] = preflight(record)
     record['reboot_from'] = boot_id()
     record['phase'] = 'awaiting-reboot'
     save(record)

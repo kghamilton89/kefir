@@ -93,3 +93,32 @@ class LifecycleTests(unittest.TestCase):
         with patch.object(test.select, 'select', return_value=([test.sys.stdin],[],[])), patch.object(test.sys, 'stdin') as stdin:
             stdin.readline.return_value=''
             with self.assertRaises(RuntimeError): test.prompt('Test')
+
+
+class PreflightTests(unittest.TestCase):
+    def test_transient_timeout_is_retained_before_success(self):
+        r = record()
+        with patch.object(test, 'evidence', side_effect=[RuntimeError('curl timeout'), {'pid':42}]), patch.object(test, 'save'), patch.object(test.time, 'sleep'), patch.object(test.service, 'control') as control:
+            self.assertEqual(test.preflight(r), {'pid':42})
+            self.assertEqual(r['preflights'][0]['status'], 'passed')
+            self.assertEqual(len(r['preflights'][0]['attempts']), 1)
+            self.assertEqual(r['events'], [])
+            control.assert_not_called()
+
+    def test_persistent_probe_failure_is_bounded_and_not_event_pass(self):
+        r = record()
+        with patch.object(test, 'evidence', side_effect=RuntimeError('timeout')) as probe, patch.object(test, 'save'), patch.object(test.time, 'sleep'):
+            with self.assertRaisesRegex(RuntimeError, '3 attempts'):
+                test.preflight(r)
+            self.assertEqual(probe.call_count, 3)
+            self.assertEqual(r['preflights'][0]['status'], 'failed')
+            self.assertEqual(r['events'], [])
+
+    def test_wrong_route_is_not_retried_as_transient_timeout(self):
+        r = record()
+        with patch.object(test, 'evidence', side_effect=ValueError('wrong route')) as probe, patch.object(test, 'save'), patch.object(test.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(ValueError, 'wrong route'):
+                test.preflight(r)
+            probe.assert_called_once()
+            sleep.assert_not_called()
+            self.assertEqual(r['preflights'][0]['status'], 'failed')

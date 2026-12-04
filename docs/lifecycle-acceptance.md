@@ -59,6 +59,12 @@ sudo .venv/bin/python -m kefir.lifecycle_smoke step --event other-vpn
 This requires identification of a different active VPN, a safe pause, and then
 recovery on the original selected VPN. Deleted lab profiles cannot be used.
 
+Before prompting, transient probe errors are retried at most three times, with
+two-second gaps. Attempts are saved under `preflights`, separately from event
+results. Wrong routes, mismatched exits or an expired trial fail immediately.
+A failed preflight leaves the helper installed: retry the step or run cleanup.
+It does not count as a reconnect attempt or pass.
+
 Each prompt has a five-minute limit. After confirmation, the harness allows
 90 seconds for recovery and records failed attempts plus final route/HTTPS
 observations. A changed VPN public exit makes the check fail rather than silently

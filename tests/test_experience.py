@@ -26,6 +26,12 @@ class ExperienceTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path=Path(self.tmp.name)/'config.json'
+        # Unit tests must not depend on a real installed acceptance-test helper.
+        for name, value in (('ROOT', Path(self.tmp.name)/'device'),
+                            ('PLIST', Path(self.tmp.name)/'device.plist')):
+            isolated = patch('kefir.device_service.'+name, value)
+            isolated.start()
+            self.addCleanup(isolated.stop)
 
     def cli(self,*args):
         out,err=io.StringIO(),io.StringIO()
