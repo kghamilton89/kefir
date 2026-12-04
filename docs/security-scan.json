@@ -1,0 +1,27 @@
+{
+  "scanned_commit": "74024bc26ccb6a61114a440a5e3f40d4699a9508",
+  "scan_date": "2026-12-04",
+  "automated_checks_passed": true,
+  "tools": {
+    "bandit": "1.9.4",
+    "pip-audit": "2.10.1",
+    "build": "1.6.1"
+  },
+  "clamav_version": "ClamAV 1.5.5/28201/Fri Dec  4 11:28:40 2026",
+  "bandit": {
+    "blocking_findings": 0,
+    "total_findings": 42
+  },
+  "python_runtime_dependency_count": 0,
+  "artifact_sha256": {
+    "kefir_routing-0.1.0a3.dev0-py3-none-any.whl": "6e2ce98a0104349902fb8575ae5ac6d50a807d744849e9e4a2d0975ab84b09aa",
+    "kefir_routing-0.1.0a3.dev0.tar.gz": "21c972e50650eaae0f1f55acfad3ad1f43a9cb910affe02fec4b071d108afd66",
+    "python-arm64.tar.gz": "ade4bddbbe48904b26c1ac6fd2f54e68e6a33c90ff8dc3f2d45e441a8a950937"
+  },
+  "limits": [
+    "Snapshot of the listed commit/artifacts; not continuous CI.",
+    "Low-severity source findings require review; passed does not mean zero findings.",
+    "Python dependency audit excludes CPython and native libraries.",
+    "No security certification or release approval."
+  ]
+}

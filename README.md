@@ -1,5 +1,9 @@
 # Kefir
 
+[![Security scan snapshot](docs/security-scan.svg)](docs/security-scan.md)
+
+Scan snapshot for the linked commit and artifacts; not continuous CI.
+
 Guided split routing for existing VPN connections. Answer plain-language questions,
 then manage your destination list with `kefir add` and `kefir remove`.
 
