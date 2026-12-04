@@ -13,8 +13,10 @@ service-identity tracking. The protected device service and pinned runtime have
 passed live install/start, ordinary-user policy updates/status, routing, stop and
 uninstall on the development Mac. An earlier run established watchdog crash
 recovery and launchd restart; see device-service.md for the evidence and limits.
-Next: simplify the setup/install UX, finish upgrade behavior, versioned release
-artifacts, and remaining IPv6 work. Security checks precede Homebrew tap work.
+Guided setup now prepares and installs the protected device helper, with a
+normal-user uninstall command. Next: generalize connection adapters toward the
+WireGuard/AmneziaWG, OpenVPN and IKEv2 client matrix (vpn-compatibility.md), finish
+upgrade behavior, versioned release artifacts, and remaining IPv6 work. Security checks precede Homebrew tap work.
 Real logout/login and broad reconnect testing remain release acceptance work.
 
 ### Release order (agreed)

@@ -11,6 +11,8 @@ from . import config, presets, session
 
 def setup_mac(path, env, country=None):
     from .cli import yes, show_preset
+    if os.geteuid() == 0:
+        raise ValueError('Run kefir setup without sudo; device installation requests administrator authentication when needed')
     apps = ', '.join(f"{x['name']} {x.get('version','')}" for x in env.get('apple_apps', []))
     print('Detected macOS' + (f' with {apps}' if apps else ''))
     previous = config.read(path) if path.exists() else None
@@ -26,7 +28,7 @@ def setup_mac(path, env, country=None):
     browser = yes('Manage browser traffic with hostname/subdomain rules?')
     if browser and not env.get('chrome_available', False):
         raise ValueError('Browser mode currently requires Google Chrome in /Applications; no configuration changed')
-    if browser and not env.get('vpn_service'):
+    if not env.get('vpn_service'):
         raise ValueError('Cannot verify the current VPN service identity. Run setup from your normal terminal with the VPN connected; no configuration changed.')
     if not browser and not yes('Use experimental IPv4 device exceptions with no kill switch?', False):
         return
@@ -44,11 +46,18 @@ def setup_mac(path, env, country=None):
         show_preset(country)
         data = presets.attach(data, country)
     data = config.validate(data)
+    from .onboarding import check_change
+    check_change(path, data)
     print('Setup saves your choices without activating networking. Browser mode supports background start and optional login startup.')
     print(f"Mode: {data['backend']}; policy: {data['routing']}; saved entries: {len(presets.effective_sites(data))}")
     if yes('Save this setup?'):
         config.write(path, data)
-        print('Saved. Use kefir add/remove/list, kefir status, and kefir explain HOST.\nBrowser mode: kefir start; kefir open. Optional login startup: kefir startup enable.\nDevice mode: use start --foreground with administrator access until a protected device service is installed.')
+        print('Saved. Use kefir add/remove/list, kefir status, and kefir explain HOST.')
+        if browser:
+            print('Browser mode: kefir start; kefir open. Optional login startup: kefir startup enable.')
+        else:
+            from .onboarding import device_setup
+            device_setup(path, yes)
 
 
 def status(path):

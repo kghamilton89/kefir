@@ -1,0 +1,45 @@
+# VPN compatibility and generalization
+
+Kefir is a split-routing companion for an existing VPN connection. It does not
+implement the VPN protocol or require an Amnezia-branded client. Compatibility
+claims must identify the OS, client/version, connection integration, Kefir backend,
+and test evidence. A protocol name or tunnel-interface name alone is insufficient.
+
+## Initial three-family target
+
+This is a practical coverage target, not a measured market-share ranking:
+
+| Family | First macOS client target | Current Kefir evidence |
+| --- | --- | --- |
+| WireGuard, plus the AmneziaWG variant | Official WireGuard app; existing AmneziaWG app | AmneziaWG 3.1.4 on the development Mac: real device-routing, background lifecycle and browser tests. Standard WireGuard macOS acceptance remains pending. Linux standalone WireGuard and AmneziaWG have separate lab coverage. |
+| OpenVPN | OpenVPN Connect using Network Extension | Planned; no Kefir live client-compatibility claim yet. |
+| IKEv2/IPsec | macOS built-in VPN client | Planned; no Kefir live client-compatibility claim yet. |
+
+The [official WireGuard installation page](https://www.wireguard.com/install/)
+provides its macOS app. OpenVPN documents [Network Extension integration beginning
+with Connect 3.9.0](https://openvpn.net/connect-docs/macos-network-extension/).
+Apple documents [IKEv2 configuration](https://support.apple.com/guide/deployment/ikev2-vpn-declarative-configuration-depdeca2fabe/web).
+These establish candidate integrations, not a passing Kefir test.
+
+## Engineering order after guided setup
+
+1. Capture sanitized discovery/route fixtures for each client. Establish whether
+   it exposes a stable service identifier, connected-state signal and current
+   tunnel interface. Never export VPN credentials to infer protocol support.
+2. Separate OS connection discovery from routing policy. Keep the existing macOS
+   service adapter where it works; add a narrowly scoped adapter where required.
+   Reject missing/ambiguous identity instead of trusting whichever utun is present.
+3. Test adapters offline against reconnect, interface renumbering, disconnected
+   state and competing VPN fixtures. Keep backend capabilities explicit, including
+   IPv4 limits, DNS behavior and client kill-switch interaction.
+4. During the release sweep, run the same bounded traffic/lifecycle acceptance
+   checks on controlled endpoints for all three families. Record client/OS
+   versions and both destination exits. Add disconnect/reconnect, boot/sleep,
+   crash cleanup and uninstall checks. Do not switch the user's live VPN or
+   repurpose its server merely to fill in the matrix.
+5. Publish only combinations supported by the evidence. Other clients remain
+   unverified even when they use a tested protocol.
+
+The Linux backend currently owns standalone WireGuard/AmneziaWG tunnel setup and
+policy routing; macOS adapter generalization does not automatically add Linux
+OpenVPN or IKEv2 support. Those need their own integration and tests.

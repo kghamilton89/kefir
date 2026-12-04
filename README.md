@@ -1,6 +1,6 @@
 # Kefir
 
-Guided routing configuration for Amnezia users. Answer plain-language questions,
+Guided split routing for existing VPN connections. Answer plain-language questions,
 then manage your destination list with `kefir add` and `kefir remove`.
 
 **Status: experimental development build.** The wizard, lists, presets, and policy
@@ -11,15 +11,22 @@ preview work. Opt-in foreground backends are under development for
 for subdomain rules without system route changes. Normal `kefir apply`
 still refuses; configuration commands alone do not change networking.
 Browser mode has a per-user background service and optional login startup.
-Automatic installation and privileged device startup remain unfinished. Mac
+Device setup now offers a verified runtime download, administrator-authorized
+background-helper installation, and startup. The protected device lifecycle has
+passed live checks on the development Mac; distribution remains experimental. Mac
 system-wide kill-switch and IPv6 management are not implemented. Read the backend limits before running one.
 
 See the [unified setup and agent CLI](docs/cli-workflow.md) for the current Mac
-workflow and the remaining background-service work.
+workflow. Run `kefir setup` as your ordinary user; use `kefir uninstall` to remove
+the selected background service while preserving your policy and VPN.
 
 ## VPN compatibility
 
-Kefir is not inherently Amnezia-only, but compatibility is backend-specific:
+Compatibility is backend- and client-specific. The next three-family target is
+WireGuard/AmneziaWG, OpenVPN and IKEv2; see the
+[compatibility matrix and generalization plan](docs/vpn-compatibility.md).
+This target is not a claim that all three already work:
+
 
 - Linux: experimental standalone WireGuard and AmneziaWG interfaces; both have
   isolated packet-path tests. Automatic coexistence with desktop VPN managers is

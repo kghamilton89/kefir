@@ -3,8 +3,9 @@
 The Mac browser mode now has a per-user background service, optional login
 startup, and pinned VPN-service identity. Device-wide IPv4 routing remains available through the
 foreground administrator-run companion (`start --foreground`) until a protected
-service is installed. The new [device-service implementation](device-service.md) requires a
-protected runtime and is not yet live-validated or packaged for release. Linux backends remain explicitly opt-in foreground experiments.
+service is installed. The [device-service implementation](device-service.md) has passed live lifecycle
+validation on the development Mac and now has guided installation. Release
+packaging and broader compatibility checks remain pending. Linux backends remain explicitly opt-in foreground experiments.
 
 ## Browser workflow
 
@@ -23,8 +24,8 @@ Setup detects the app, an unambiguous VPN/physical default route, and the select
 macOS VPN service. It asks you to confirm the connection and choose browser or
 device mode, preserves existing lists, and refuses incompatible preset direction
 changes. It saves one policy, normally `~/.config/kefir/config.json`. It does not
-start or disconnect the VPN. Browser setup requires Google Chrome and a verified
-VPN service identity; if service discovery fails, run setup in your normal terminal
+start or disconnect the VPN. Both Mac modes require a verified VPN service
+identity; browser mode also requires Google Chrome; if service discovery fails, run setup in your normal terminal
 while connected. Root or sandboxed contexts may not see the same VPN state.
 
 For browser mode, `start` loads a user launchd job and returns to the terminal.
@@ -51,6 +52,30 @@ kefir stop
 This removes owned launchd registration files. Configuration, browser profile,
 and small diagnostic logs are preserved; deleting those is a separate user choice.
 A Homebrew uninstall hook and packaged upgrade lifecycle remain release work.
+
+## Guided device setup
+
+Run `kefir setup` without sudo. Choose device-wide IPv4 exceptions, acknowledge
+the coverage limits, and save. Setup then offers to download and install the
+background helper. It validates the pinned runtime and native dependencies as
+your user before invoking the administrator installer. No archive paths or Python
+module commands need to be entered. The installer registers future system-boot
+startup; a separate question asks whether to start routing now. Daily
+`kefir add/remove/status` commands stay unprivileged.
+
+Declining installation leaves only the saved policy. Rerunning setup resumes the
+installation flow and preserves the site list. A matching installed helper is
+reused. Changing its pinned VPN identity or backend is refused before saving;
+uninstall the old helper before making that change. Download/install failures
+retain the saved policy but do not automatically start the service.
+
+Use `kefir stop` to stop the device service for this boot. Use `kefir uninstall`
+to stop, verify cleanup and remove its boot registration and protected runtime;
+macOS requests administrator authentication. Your list and VPN configuration
+remain. For browser mode, `uninstall` disables login startup and stops the user
+service, preserving its profile and list. Device installation currently requires
+Apple developer tools for native dependency inspection; removing that prerequisite
+is still release packaging work.
 
 ## Connection changes
 

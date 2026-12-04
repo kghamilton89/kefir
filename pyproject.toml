@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kefir-routing"
 version = "0.1.0a3.dev0"
-description = "Guided routing configuration for Amnezia users"
+description = "Guided split routing for existing VPN connections"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 

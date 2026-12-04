@@ -162,13 +162,14 @@ def main(argv=None):
     if argv and argv[0] == "browser":
         from .browser import main as browser_main
         return browser_main(argv[1:])
-    parser = argparse.ArgumentParser(description="Kefir: guided routing for AmneziaWG/WireGuard users (experimental)")
+    parser = argparse.ArgumentParser(description="Kefir: guided split routing for existing VPN connections (experimental)")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--config", type=Path, default=config.default_path())
     subs = parser.add_subparsers(dest="command")
     subs.add_parser("mac", help="Experimental macOS direct-exception companion; run kefir mac --help")
     subs.add_parser("browser", help="Experimental hostname-aware browser proxy; run kefir browser --help")
     subs.add_parser("setup").add_argument("--preset", metavar="COUNTRY", help="Preview a country preset during setup")
+    subs.add_parser('uninstall', help='Remove the selected background service, preserving your policy and VPN')
     for name in ("list", "status", "doctor", "plan", "apply", "start", "stop", "restart", "open"):
         sub = subs.add_parser(name)
         if name in ('list', 'status', 'doctor'):
@@ -239,6 +240,9 @@ def main(argv=None):
             if args.action == 'uninstall':
                 return device_service.uninstall(args.config)
             return device_service.install(args.config, args.python, args.runtime_archive)
+        elif args.command == 'uninstall':
+            from .onboarding import uninstall
+            return uninstall(args.config)
         elif args.command in ('stop','restart','open','startup'):
             from . import service
             from . import device_service
@@ -298,8 +302,11 @@ def main(argv=None):
             elif args.command == "status":
                 from .experience import status
                 result = status(args.config)
+                startup = ("Boot startup: " + ('installed' if result.get('boot_service_installed') else 'not installed')
+                           if result['backend'] == 'mac-routes' else
+                           "Login startup: " + ('enabled' if result['autostart_installed'] else 'disabled'))
                 print(json.dumps(result, indent=2) if getattr(args,'json',False) else
-                      f"Backend: {result['backend']}\nState: {result['state']}\nPolicy: {result['routing']}\nDestinations: {result['destination_count']}\n{result['message']}\nLogin startup: {'enabled' if result['autostart_installed'] else 'disabled'}. Connectivity has not been verified by this status check.")
+                      f"Backend: {result['backend']}\nState: {result['state']}\nPolicy: {result['routing']}\nDestinations: {result['destination_count']}\n{result['message']}\n{startup}. Connectivity has not been verified by this status check.")
             elif args.command == "plan":
                 print(json.dumps(build(data, inspect()), indent=2))
         return 0
