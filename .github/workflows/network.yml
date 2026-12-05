@@ -1,0 +1,33 @@
+name: Network lab
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'kefir/**'
+      - 'lab/**'
+      - 'tools/network_ci.py'
+      - '.github/workflows/network.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: network-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  network:
+    # Ephemeral GitHub VM; no self-hosted machine, credentials or external VPN.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Prepare runner networking modules
+        run: |
+          sudo modprobe wireguard
+          sudo modprobe tun
+          test -c /dev/net/tun
+          docker info --format 'Docker {{.ServerVersion}}, cgroups {{.CgroupVersion}}'
+      - name: Build and run isolated network labs
+        run: python3 tools/network_ci.py
