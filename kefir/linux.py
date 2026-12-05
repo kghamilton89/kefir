@@ -3,9 +3,10 @@
 The public run command is deliberately opt-in. No automatic adoption of the
 Amnezia desktop application's routes. All subprocess arguments are arrays.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -83,8 +84,8 @@ class Options:
             raise ValueError("--probe6 must be IPv6")
         if self.dns_direct == self.dns_vpn:
             raise ValueError("Direct and VPN DNS upstream addresses must differ")
-        if self.interval < 1:
-            raise ValueError("Health interval must be at least one second")
+        if not math.isfinite(self.interval) or self.interval < 1:
+            raise ValueError("Health interval must be finite and at least one second")
         for interface in self.lan:
             valid_interface(interface)
         for network in self.bypass:
@@ -217,6 +218,7 @@ class Engine:
         return domains, v4, v6
 
     def nft_config(self):
+        from .linux_live import declarations
         _, v4, v6 = self.selected()
         def elements(values):
             return "elements = { " + ", ".join(values) + " };" if values else ""
@@ -245,6 +247,7 @@ table inet {NFT} {{
  set static6 {{ type ipv6_addr; flags interval; auto-merge; {elements(v6)} }}
  set dns4 {{ type ipv4_addr; }}
  set dns6 {{ type ipv6_addr; }}
+ {declarations(self)}
  chain classify {{
   meta mark & {BYPASS} != 0 return
   {'; '.join(marking)}
@@ -272,6 +275,7 @@ table inet {NFT} {{
 '''
 
     def dns_config(self):
+        from .linux_live import domain_set
         domains, _, _ = self.selected()
         default = self.options.dns_direct if self.policy["routing"] == "listed-vpn" else self.options.dns_vpn
         selected = self.options.dns_vpn if self.policy["routing"] == "listed-vpn" else self.options.dns_direct
@@ -282,7 +286,7 @@ table inet {NFT} {{
             # dnsmasq /example.com/ includes subdomains; /=example.com/ is exact.
             pattern = domain if self.policy["subdomains"] else "=" + domain
             lines += [f"server=/{pattern}/{selected}",
-                      f"nftset=/{pattern}/4#inet#{NFT}#dns4,6#inet#{NFT}#dns6"]
+                      f"nftset=/{pattern}/4#inet#{NFT}#dns4,6#inet#{NFT}#dns6,4#inet#{NFT}#{domain_set(domain,4)},6#inet#{NFT}#{domain_set(domain,6)}"]
         return "\n".join(lines) + "\n"
 
     def resources(self):
@@ -293,7 +297,8 @@ table inet {NFT} {{
         return self.policy['on_disconnect'] == 'block'
 
     def journal(self):
-        data = dict(self.resources(), pid=os.getpid(),
+        data = dict(self.resources(), live_schema=1, policy=self.policy, options=asdict(self.options),
+                    local4=self.local4, local6=self.local6, pid=os.getpid(),
                     start=Path(f"/proc/{os.getpid()}/stat").read_text().split()[21],
                     directory=str(self.directory), dns_pid=self.dns.pid if self.dns else None)
         path = self.directory / "journal.json"
@@ -455,6 +460,29 @@ def cleanup(state, *, slot=None):
                 command([state["wg"], "set", state["interface"], "fwmark", str(state["original_mark"])])
 
 
+def stop_resolvers(directory):
+    # Scan to cover a crash between launching the helper and journaling its
+    # PID. Never terminate processes that do not reference this exact config.
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            cmdline = (proc / "cmdline").read_bytes().split(b"\0")
+            expected = f"--conf-file={directory / 'dnsmasq.conf'}".encode()
+            if expected in cmdline and Path(cmdline[0].decode()).name == "dnsmasq":
+                os.kill(int(proc.name), signal.SIGTERM)
+                deadline=time.monotonic()+5
+                while (proc/'cmdline').exists() and time.monotonic()<deadline:
+                    try:
+                        if expected not in (proc/'cmdline').read_bytes().split(b"\0"):
+                            break
+                    except FileNotFoundError:
+                        break
+                    time.sleep(.05)
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+
+
 def recover(directory):
     if os.uname().sysname != "Linux" or os.geteuid() != 0:
         raise ValueError("Recovery requires root on Linux")
@@ -471,18 +499,7 @@ def recover(directory):
                 raise ValueError("Kefir is still running; stop its service/process first")
         except FileNotFoundError:
             pass
-        # Scan to cover a crash between launching the helper and journaling its
-        # PID. Never terminate processes that do not reference this exact config.
-        for proc in Path("/proc").iterdir():
-            if not proc.name.isdigit():
-                continue
-            try:
-                cmdline = (proc / "cmdline").read_bytes().split(b"\0")
-                expected = f"--conf-file={directory / 'dnsmasq.conf'}".encode()
-                if expected in cmdline and Path(cmdline[0].decode()).name == "dnsmasq":
-                    os.kill(int(proc.name), signal.SIGTERM)
-            except (FileNotFoundError, ProcessLookupError):
-                pass
+        stop_resolvers(directory)
         cleanup(state)
         path.unlink()
     finally:

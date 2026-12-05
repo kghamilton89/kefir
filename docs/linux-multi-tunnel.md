@@ -4,7 +4,7 @@ Run Kefir on a Linux server or computer with multiple existing WireGuard or
 AmneziaWG connections. Name each tunnel, then choose the exit for each destination.
 Unlisted traffic uses the normal connection.
 
-This is an experimental Linux foreground runner. It does not create VPN tunnels,
+This is an experimental Linux backend. It does not create VPN tunnels,
 store their credentials, or change which traffic your remote VPN clients send
 to the server.
 
@@ -64,9 +64,11 @@ The direct DNS address must differ from all tunnel DNS addresses. Per-tunnel
 DNS and probes come from `kefir tunnel add`; the runner’s legacy `--dns-vpn`,
 `--probe` and `--probe6` settings do not override them.
 
-**Restart the runner after changing tunnels or destinations.** `list`, `plan`,
-`explain` and `status` describe the saved policy; they do not prove live traffic
-paths. Linux startup-service installation is not included yet.
+**For automatic startup and live destination edits, install the
+[Linux background service](linux-service.md).** Foreground runners still require
+a restart after edits. Tunnel/setup changes require service reinstallation.
+`list`, `plan` and `explain` describe saved intent; `status` can report an installed
+service’s state, but does not prove traffic paths.
 
 For forwarded LAN traffic, include `--mode gateway` in a tunnel add command,
 enable forwarding as described in the Linux guide, and supply each

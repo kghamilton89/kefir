@@ -21,8 +21,8 @@ The Linux multi-tunnel runner is implemented. Its current scope is documented in
 
 ## Later
 
-- Improve Linux background operation and integration with more VPN clients.
-- Add dedicated router integrations rather than treating every router as generic Linux.
+- Expand Linux integration with more VPN clients.
+- Add Keenetic integration with an explicit tested model/version matrix, including older versions where feasible.
 - Expand service-domain lists where they make website routing easier.
 
 There is no supported Windows or mobile release planned for the current milestone.

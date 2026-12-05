@@ -69,6 +69,7 @@ class MultiEngine(linux.Engine):
             child.reconcile()
 
     def dns_config(self):
+        from .linux_live import domain_set
         lines = [f'port={linux.DNS_PORT}', 'no-resolv', 'no-hosts', 'cache-size=0', 'bind-interfaces',
                  'user=nobody', 'interface=lo', 'pid-file=', f'server={self.options.dns_direct}']
         lines += [f'interface={x}' for x in self.options.lan]
@@ -76,10 +77,11 @@ class MultiEngine(linux.Engine):
             for domain in child.selected()[0]:
                 pattern = domain if self.policy['subdomains'] else '='+domain
                 lines += [f'server=/{pattern}/{child.options.dns_vpn}',
-                          f'nftset=/{pattern}/4#inet#kefir#t{child.slot}dns4,6#inet#kefir#t{child.slot}dns6']
+                          f'nftset=/{pattern}/4#inet#kefir#t{child.slot}dns4,6#inet#kefir#t{child.slot}dns6,4#inet#kefir#{domain_set(domain,4)},6#inet#kefir#{domain_set(domain,6)}']
         return '\n'.join(lines)+'\n'
 
     def nft_config(self):
+        from .linux_live import declarations
         sets, classify, guard, nat = [], [], [], []
         for child in self.children:
             for family, values in zip((4, 6), child.selected()[1:]):
@@ -115,6 +117,7 @@ table inet kefir {{
  comment "{self.token}"
  chain owner_{self.token.removeprefix('kefir-')} {{}}
  {sets_text}
+ {declarations(self)}
  chain classify {{ {'; '.join(classify)}; }}
  chain output_mark {{ type route hook output priority mangle; policy accept;
   meta skuid != {self.uid} meta l4proto {{ tcp, udp }} th dport 53 return

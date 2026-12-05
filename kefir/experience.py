@@ -2,6 +2,7 @@
 import ipaddress
 import json
 import os
+import platform
 from pathlib import Path
 import socket
 import time
@@ -65,6 +66,10 @@ def setup_mac(path, env, country=None, dual_stack=False):
 
 
 def status(path):
+    if platform.system() == 'Linux':
+        from . import linux_service
+        if linux_service.matches(path):
+            return linux_service.status(path)
     data = config.read(path)
     if 'tunnels' in data:
         return dict(schema=1, backend='linux-multi', state='configuration_only', configured=True,
@@ -171,7 +176,7 @@ def explain(path, value):
                 selected.append(entry)
         via = data['routes'][selected[0]] if selected else None
         return dict(schema=1, target=host, configured_path=via or 'direct', matched_rules=selected,
-                    backend='linux-multi', runtime='configuration_only', actual_path_verified=False,
+                    backend='linux-multi', runtime=status(path)['state'], actual_path_verified=False,
                     note='Saved destination rule only; local/management bypasses and shared-address conflicts are evaluated by the Linux runner.')
     entries = presets.effective_sites(data)
     selected = []
@@ -199,6 +204,9 @@ def explain(path, value):
 
 
 def start(path, foreground=False):
+    if platform.system() == 'Linux' and not foreground:
+        from .linux_service import control
+        return control(path, 'start')
     data = config.read(path)
     backend = data.get('backend')
     if backend == 'mac-browser':

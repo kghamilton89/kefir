@@ -97,7 +97,8 @@ For device mode, accept the background-helper installation and start prompts in
 setup. If you choose to start later, run `kefir start`. Once installed, daily list
 changes do not need `sudo`.
 
-Linux has a separate [setup and run guide](docs/linux-backend.md).
+Linux has a separate [setup guide](docs/linux-backend.md) and
+[background-service installation](docs/linux-service.md) for boot startup and live list edits.
 
 ## Everyday commands
 

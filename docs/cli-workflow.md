@@ -25,6 +25,10 @@ about once a minute.
 Public IP addresses are also accepted. Mac device mode accepts individual hosts,
 not whole IP ranges. IPv6 entries require experimental dual-stack mode.
 
+An installed [Linux background service](linux-service.md) also applies destination
+edits automatically. Foreground Linux runners require a restart. Tunnel/setup
+changes require reinstalling the Linux service.
+
 ## Start, stop and remove
 
 ```sh

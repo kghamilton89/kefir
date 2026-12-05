@@ -167,7 +167,7 @@ def main():
             dns = subprocess.Popen(["ip", "netns", "exec", server, "dnsmasq", "--keep-in-foreground", f"--conf-file={dns_config}"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             env = os.environ.copy()
-            env.update(KEFIR_LAB_SERVER=server, KEFIR_LAB_LAN=lan, KEFIR_LAB_TMP=str(directory))
+            env.update(KEFIR_LAB_SERVER=server, KEFIR_LAB_LAN=lan, KEFIR_LAB_CLIENT=client, KEFIR_LAB_TMP=str(directory))
             tests = [os.environ["KEFIR_LAB_TEST"]] if os.environ.get("KEFIR_LAB_TEST") else []
             result = subprocess.run(["ip", "netns", "exec", client, "python3", "lab/multi_scenarios.py" if os.environ.get("KEFIR_LAB_MULTI") else "lab/scenarios.py", *tests], env=env)
             return result.returncode

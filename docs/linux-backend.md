@@ -1,8 +1,8 @@
 # Use Kefir on Linux
 
 Linux mode routes a computer or gateway through a standalone WireGuard or
-AmneziaWG tunnel. It is an advanced, experimental foreground mode—not the Mac
-background-helper workflow.
+AmneziaWG tunnel. Run it in the foreground as below, or install the
+[Linux background service](linux-service.md) for boot startup and live edits.
 
 For several outbound VPN connections, use [named tunnels and destination rules](linux-multi-tunnel.md).
 
@@ -47,12 +47,12 @@ management destinations that should stay direct.
 ## Edit the list and stop
 
 Use `kefir add`, `kefir remove`, and [country presets](presets.md) against the same
-configuration file. **Restart the Linux process after list edits**; it uses the
-list loaded at startup.
+configuration file. **Restart a foreground Linux process after list edits**;
+the installed systemd service applies destination edits automatically.
 
 Ctrl-C or SIGTERM removes Kefir’s owned rules and restores normal networking.
-The Linux backend does not currently install a startup service. `status` is not
-a live Linux tunnel-health monitor.
+Use the [systemd service](linux-service.md) to run after logout and at boot.
+`status` reports an installed helper’s state, not a live traffic measurement.
 
 If the process crashes, stop any surviving instance before recovery:
 

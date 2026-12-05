@@ -171,7 +171,7 @@ def manage_tunnel(args):
                 data.pop('tunnels', None)
                 data.pop('routes', None)
         config.write(args.config, data)
-    print('Saved. Restart the Linux runner to apply tunnel changes.')
+    print('Saved. Reinstall an installed Linux service to authorize tunnel changes; restart a foreground runner.')
 
 
 def menu():
@@ -238,6 +238,16 @@ def main(argv=None):
     live.add_argument("--interval", type=float, default=5)
     live.add_argument("--lan", action="append", default=[], help="Explicit LAN interface (gateway mode only); repeat for multiple LANs")
     live.add_argument("--bypass", action="append", default=[], help="Preserve a direct management IP/CIDR; repeat as needed")
+    daemon = subs.add_parser('linux-service', help='Install the protected Linux systemd helper')
+    daemon.add_argument('action', choices=('install',))
+    daemon.add_argument('--managed-tunnel', action='store_true', required=True)
+    daemon.add_argument('--dns-direct', default='9.9.9.9')
+    daemon.add_argument('--dns-vpn', default='1.1.1.1')
+    daemon.add_argument('--probe', default='1.1.1.1')
+    daemon.add_argument('--probe6')
+    daemon.add_argument('--interval', type=float, default=5)
+    daemon.add_argument('--lan', action='append', default=[])
+    daemon.add_argument('--bypass', action='append', default=[])
     recovery = subs.add_parser("recover", help="Restore networking after an interrupted experimental run")
     recovery.add_argument("--runtime-dir", type=Path, default=Path("/run/kefir"))
     for name in ("add", "remove"):
@@ -298,6 +308,12 @@ def main(argv=None):
         elif args.command == 'start':
             from .experience import start
             return start(args.config, args.foreground)
+        elif args.command == 'linux-service':
+            from .linux_service import install
+            from .linux import Options
+            return install(args.config, Options(dns_direct=args.dns_direct,dns_vpn=args.dns_vpn,
+                           probe=args.probe,probe6=args.probe6,interval=args.interval,
+                           lan=tuple(args.lan),bypass=tuple(args.bypass)))
         elif args.command == 'device-service':
             from . import device_service
             if args.action == 'uninstall':
@@ -307,9 +323,15 @@ def main(argv=None):
             from .onboarding import upgrade
             return upgrade(args.config)
         elif args.command == 'uninstall':
+            if platform.system() == 'Linux':
+                from .linux_service import remove
+                return remove(args.config)
             from .onboarding import uninstall
             return uninstall(args.config)
         elif args.command in ('stop','restart','open','startup'):
+            if platform.system() == 'Linux' and args.command in ('stop','restart'):
+                from .linux_service import control
+                return control(args.config,args.command)
             from . import service
             from . import device_service
             if args.command in ('stop','restart') and device_service.matches(args.config):
@@ -375,7 +397,7 @@ def main(argv=None):
                 backend = data.get('backend', 'unselected')
                 effect = ('New proxied connections read the updated list; existing connections keep their path.' if backend == 'mac-browser'
                           else 'A running Mac companion reads edits on its next cycle (normally within five seconds).' if backend == 'mac-routes'
-                          else 'Saved only; live application is not confirmed.')
+                          else 'Saved. An installed Linux service applies destination edits automatically; foreground runners require restart.')
                 result = dict(schema=1, saved=True, destinations=len(data['routes'] if 'tunnels' in data else presets.effective_sites(data)), backend=backend,
                               effect=effect, active_application_verified=False)
                 print(json.dumps(result, indent=2) if getattr(args,'json',False) else f"Saved {result['destinations']} effective destination(s). {effect}")
@@ -391,7 +413,7 @@ def main(argv=None):
                 from .experience import status
                 result = status(args.config)
                 startup = ("Boot startup: " + ('installed' if result.get('boot_service_installed') else 'not installed')
-                           if result['backend'] == 'mac-routes' else
+                           if result['backend'] in ('mac-routes','linux-service') else
                            "Login startup: " + ('enabled' if result['autostart_installed'] else 'disabled'))
                 if not getattr(args, 'json', False):
                     if result.get('helper_upgrade_pending'):

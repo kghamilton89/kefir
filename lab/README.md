@@ -47,3 +47,27 @@ packet counters for each exit, plus a direct path. It covers IPv4/IPv6, independ
 disconnect/reconnect, per-tunnel direct fallback, DNS/shared-IP conflicts, gateway
 NAT, partial-apply rollback and crash recovery. No public VPN credentials or
 cloud resources are needed.
+
+## Linux systemd lifecycle
+
+After building `kefir-lab`, build `lab/Dockerfile.systemd` as
+`kefir-lab-systemd`. Run systemd with a **private cgroup namespace** and no network
+or host cgroup mounts:
+
+```sh
+docker run -d --name kefir-systemd-lab --network none \
+  --cap-add NET_ADMIN --cap-add SYS_ADMIN --cgroupns private \
+  --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
+  --tmpfs /run --tmpfs /run/lock -v "$PWD:/work:ro" \
+  kefir-lab-systemd /bin/sh -c \
+  'mount -o remount,rw /sys/fs/cgroup && exec /sbin/init'
+docker exec -e KEFIR_LAB_MULTI=1 kefir-systemd-lab python3 lab/integration.py
+docker rm -f kefir-systemd-lab
+```
+
+The lifecycle test installs the actual protected snapshot and systemd unit, enables
+startup, edits live destinations, kills the worker, checks automatic restart with
+protection retained, then stops and uninstalls it. A runtime-only unit override
+places the service in the disposable client network namespace. This tests the
+service manager and packet paths, not a physical machine's full boot sequence or
+VPN-manager startup ordering.
