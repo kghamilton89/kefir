@@ -12,5 +12,11 @@ steps:
     backend_options:
       docker:
         user: '65534:65534'
-    commands:
-      - woodpecker-cli lint .woodpecker/*.yaml tools/ci/network.yaml
+    # This image has no shell; invoke its binary directly.
+    entrypoint:
+      - /bin/woodpecker-cli
+      - lint
+      - .woodpecker/config.yaml
+      - .woodpecker/tests.yaml
+      - .woodpecker/package.yaml
+      - tools/ci/network.yaml
