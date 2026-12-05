@@ -1,0 +1,16 @@
+when:
+  - event: [push, pull_request]
+    path:
+      include: ['.woodpecker/**', 'tools/ci/**']
+  - event: [manual, tag]
+labels:
+  backend: docker
+  platform: linux/amd64
+steps:
+  - name: validate-workflows
+    image: woodpeckerci/woodpecker-cli:v3.21.0
+    backend_options:
+      docker:
+        user: '65534:65534'
+    commands:
+      - woodpecker-cli lint .woodpecker/*.yaml tools/ci/network.yaml

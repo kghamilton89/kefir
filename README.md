@@ -151,6 +151,7 @@ and “listed sites through VPN” during setup to use them.
 - [Browser mode](docs/browser-mode.md) · [Device mode](docs/device-service.md)
 - [Country presets](docs/presets.md) · [Linux setup](docs/linux-backend.md)
 - [What’s next](docs/roadmap.md)
+- [CI and releases (contributors)](docs/ci.md)
 
 The badge links to a dated [security scan summary](docs/security-scan.md), with
 its scanned commit and artifact hashes. It is not a live CI or certification badge.

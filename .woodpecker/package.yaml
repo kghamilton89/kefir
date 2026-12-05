@@ -1,0 +1,23 @@
+when:
+  - event: [push, pull_request]
+    path:
+      include: ['kefir/**', 'tools/**', 'pyproject.toml', 'MANIFEST.in', '.woodpecker/**']
+  - event: [manual, tag]
+labels:
+  backend: docker
+  platform: linux/amd64
+steps:
+  - name: package-and-source-scan
+    image: python:3.14-slim-bookworm
+    pull: true
+    backend_options:
+      docker:
+        user: '65534:65534'
+    environment:
+      PYTHONDONTWRITEBYTECODE: '1'
+    commands:
+      - python -m venv /tmp/kefir-ci-tools
+      - /tmp/kefir-ci-tools/bin/pip install --disable-pip-version-check build==1.6.1 bandit==1.9.4
+      - cp -R . /tmp/kefir-ci-source
+      - cd /tmp/kefir-ci-source
+      - /tmp/kefir-ci-tools/bin/python tools/ci_check.py

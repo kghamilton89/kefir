@@ -1,0 +1,13 @@
+# Opt-in template: copy to .woodpecker/network.yaml only AFTER runner access controls.
+when:
+  - event: manual
+    branch: main
+labels:
+  backend: local
+  platform: linux/amd64
+  role: kefir-network
+steps:
+  - name: isolated-network-labs
+    image: bash
+    commands:
+      - python3 tools/network_ci.py

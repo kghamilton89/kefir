@@ -1,0 +1,19 @@
+# Full suite is subsecond: retain it even for documentation-only changes.
+when:
+  - event: [push, pull_request, manual, tag]
+labels:
+  backend: docker
+  platform: linux/amd64
+matrix:
+  PYTHON: ['3.11', '3.14']
+steps:
+  - name: unit-tests
+    image: python:${PYTHON}-slim-bookworm
+    pull: true
+    backend_options:
+      docker:
+        user: '65534:65534'
+    environment:
+      PYTHONDONTWRITEBYTECODE: '1'
+    commands:
+      - python tools/test_suite.py
