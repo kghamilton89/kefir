@@ -43,8 +43,8 @@ brew tap kghamilton89/kefir
 brew install kefir
 ```
 
-Browser mode also needs Google Chrome. Device setup uses Apple Command Line
-Tools for installation checks; if needed, run `xcode-select --install`.
+Browser mode also needs Google Chrome. Device setup checks its pinned runtime
+without requiring Apple developer tools beyond Homebrew’s own prerequisites.
 
 To update:
 

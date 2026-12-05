@@ -17,7 +17,7 @@ The Linux multi-tunnel runner is implemented. Its current scope is documented in
 
 - Review the bundled runtime’s native-library advisories and rescan final artifacts.
 - Finish the remaining boot, network-change and macOS IPv6 acceptance work.
-- Remove the Command Line Tools requirement from normal device-helper installation.
+- Validate the Homebrew candidate’s fresh install and protected-helper upgrade.
 
 ## Later
 

@@ -22,8 +22,11 @@ checks archive paths and links, and audits declared native-library dependencies.
 Device installation copies the verified runtime and worker into a root-owned
 location. It does not download as root.
 
-Native dependency inspection currently uses Apple’s `otool`, so Command Line
-Tools are still an end-user prerequisite for source-based device installation.
+Native dependency inspection reads bounded Mach-O metadata directly. It rejects
+malformed tables and loader-environment overrides, and keeps the same internal
+or system-library restriction without invoking Apple developer tools. The
+reader is compared with `otool` during release preparation on both pinned
+architecture archives; `otool` is not needed during user installation.
 
 ## Update checklist
 

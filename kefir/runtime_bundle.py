@@ -6,14 +6,14 @@ import os
 from pathlib import Path, PurePosixPath
 import platform
 import shutil
-import subprocess
 import tarfile
 import tempfile
 import urllib.request
 from urllib.parse import urlsplit
 
+from .macho import MAGIC, load_commands as native_load_commands
+
 MANIFEST = Path(__file__).with_name('runtime-manifest.json')
-MAGIC = {bytes.fromhex(x) for x in ('feedface','cefaedfe','feedfacf','cffaedfe','cafebabe','bebafeca','cafebabf','bfbafeca')}
 MAX_EXPANDED = 512 * 1024 * 1024
 
 
@@ -180,9 +180,9 @@ def audit(root):
             with item.open('rb') as stream:
                 magic = stream.read(4)
             if magic in MAGIC:
-                output = subprocess.run(['/usr/bin/otool','-l',str(item)], capture_output=True,
-                                        text=True, check=True, timeout=15).stdout
-                binaries[item] = load_commands(output)
+                if item.stat().st_size > MAX_EXPANDED:
+                    raise ValueError('Native binary exceeds runtime size limit')
+                binaries[item] = native_load_commands(item.read_bytes())
     if executable not in binaries:
         raise ValueError('Bundle has no recognized native Python executable')
     executable_paths = binaries[executable][1]

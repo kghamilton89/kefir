@@ -19,8 +19,8 @@ Choose device-wide exceptions, save your choices, and accept the helper download
 and installation. macOS asks for administrator authentication. Setup then asks
 whether to start routing now.
 
-The current source installation needs Apple Command Line Tools for runtime
-checks. If they are missing, run `xcode-select --install` before setup.
+Runtime checks are built into Kefir; device setup does not invoke Apple
+developer tools.
 
 ## Daily use
 
