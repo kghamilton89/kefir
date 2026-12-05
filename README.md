@@ -36,6 +36,7 @@ server, or connect the VPN app for you.
 
 ## Install
 
+The current release is [0.1.0rc1](https://github.com/kghamilton89/kefir/releases/tag/v0.1.0-rc1), a release candidate.
 On macOS, add the Kefir tap and install:
 
 ```sh

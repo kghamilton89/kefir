@@ -17,7 +17,8 @@ The Linux multi-tunnel runner is implemented. Its current scope is documented in
 
 - Review the bundled runtime’s native-library advisories and rescan final artifacts.
 - Finish the remaining boot, network-change and macOS IPv6 acceptance work.
-- Validate the Homebrew candidate’s fresh install and protected-helper upgrade.
+- Extend packaged acceptance beyond the verified Apple Silicon/AmneziaWG case;
+  verify migration between distinct released helper versions when available.
 
 ## Later
 
@@ -26,5 +27,5 @@ The Linux multi-tunnel runner is implemented. Its current scope is documented in
 - Expand service-domain lists where they make website routing easier.
 
 There is no supported Windows or mobile release planned for the current milestone.
-Homebrew packaging is still in progress; use the [source installation](../README.md#install)
-for the experimental version.
+The Homebrew tap now distributes [0.1.0rc1](https://github.com/kghamilton89/kefir/releases/tag/v0.1.0-rc1).
+It is a release candidate; the remaining release checks above still apply.
