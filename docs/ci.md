@@ -5,23 +5,20 @@ Every push and pull request runs the complete unit suite on Python 3.11 and
 build a wheel from that archive, check its contents, run the installed CLI and
 scan the application with Bandit. Medium/high findings and scanner errors fail
 the job; low findings remain visible in the log.
-Workflow changes also run Woodpecker's configuration validator.
 
-These are Woodpecker configurations. They become live once the repository is
-activated on Codeberg CI. They do not publish a release or update Homebrew.
+GitHub Actions workflows live in `.github/workflows/` and run on GitHub-hosted
+Ubuntu runners. They use read-only repository permissions, no project secrets,
+pinned action commits and bounded job runtimes. New pushes cancel superseded
+runs on the same branch. They do not publish a release or update Homebrew.
 
-## Activate ordinary checks
+## View or rerun checks
 
-1. Request access using [Codeberg's Woodpecker onboarding form](https://codeberg.org/Codeberg-e.V./requests/issues/new?template=ISSUE_TEMPLATE%2FWoodpecker-CI.yaml).
-2. Once approved, log into [Codeberg CI](https://ci.codeberg.org) with Codeberg
-   and enable `KeshaXD/kefir`. Leave the default `.woodpecker` configuration path.
-3. Require approval of external pull requests before execution. Keep repository
-   secrets and privileged access out of these jobs.
-4. Run the pipeline on `main`. Add a CI badge and required checks only after the
-   first hosted run succeeds and the check names are visible.
+Open [Actions](https://github.com/kghamilton89/kefir/actions). Select **Tests** or
+**Package and security** to inspect a run, or use **Run workflow** on `main`.
+No Codeberg approval or self-hosted runner is needed for these checks.
 
-Codeberg's hosted agents run Linux/amd64. No rented machine is needed for these
-ordinary checks. See [Codeberg CI](https://docs.codeberg.org/ci/).
+The original `.woodpecker/` configurations are retained for the Codeberg copy;
+they are not executed by GitHub Actions. Codeberg activation is optional.
 
 ## Run the networking tests
 
@@ -50,7 +47,7 @@ inspect and remove those before reusing the machine. Do not globally prune an
 unrelated Docker host. `--skip-build` is for local iteration; CI builds normally
 to detect Dockerfile changes while reusing cached layers.
 
-For automation, `tools/ci/network.yaml` is an **inactive, manual-only template**.
+For optional Woodpecker automation, `tools/ci/network.yaml` is an **inactive, manual-only template**.
 Use a dedicated Woodpecker local-backend agent with Python 3.11+, Git, Docker,
 `WOODPECKER_MAX_WORKFLOWS=1` and `role=kefir-network`. Attach it using
 [Codeberg's own-agent instructions](https://docs.codeberg.org/ci/agents/).

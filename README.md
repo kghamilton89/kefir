@@ -37,7 +37,7 @@ server, or connect the VPN app for you.
 On macOS, add the Kefir tap and install:
 
 ```sh
-brew tap KeshaXD/kefir https://codeberg.org/KeshaXD/homebrew-kefir.git
+brew tap kghamilton89/kefir
 brew install kefir
 ```
 
@@ -60,7 +60,7 @@ background helper. Your list is preserved. For browser mode, run `kefir restart`
 You need Git and Python 3.11 or newer.
 
 ```sh
-git clone https://codeberg.org/KeshaXD/kefir.git
+git clone https://github.com/kghamilton89/kefir.git
 cd kefir
 python3 -m venv .venv
 source .venv/bin/activate
