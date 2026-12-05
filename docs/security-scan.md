@@ -1,10 +1,10 @@
-# Security scan snapshot — 2026-12-04
+# Security scan snapshot — 2026-12-05
 
-**Automated checks: passed.** Scanned commit: [74024bc](https://codeberg.org/KeshaXD/kefir/commit/74024bc26ccb6a61114a440a5e3f40d4699a9508).
+**Automated checks: passed.** Scanned commit: [56d33f2](https://github.com/kghamilton89/kefir/commit/56d33f29b72f6708a47b9c7ab7b2298ac95c4c52).
 
-- Bandit: 0 medium/high findings; 42 total findings.
+- Bandit: 0 medium/high findings; 46 total findings.
 - Python runtime dependencies audited: 0.
-- ClamAV: ClamAV 1.5.5/28201/Fri Dec  4 11:28:40 2026.
+- ClamAV: ClamAV 1.5.5/28202/Sat Dec  5 06:24:21 2026.
 
 See [tool versions and artifact SHA-256 hashes](security-scan.json). Detailed local findings are not published here.
 

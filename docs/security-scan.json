@@ -1,21 +1,21 @@
 {
-  "scanned_commit": "74024bc26ccb6a61114a440a5e3f40d4699a9508",
-  "scan_date": "2026-12-04",
+  "scanned_commit": "56d33f29b72f6708a47b9c7ab7b2298ac95c4c52",
+  "scan_date": "2026-12-05",
   "automated_checks_passed": true,
   "tools": {
     "bandit": "1.9.4",
     "pip-audit": "2.10.1",
     "build": "1.6.1"
   },
-  "clamav_version": "ClamAV 1.5.5/28201/Fri Dec  4 11:28:40 2026",
+  "clamav_version": "ClamAV 1.5.5/28202/Sat Dec  5 06:24:21 2026",
   "bandit": {
     "blocking_findings": 0,
-    "total_findings": 42
+    "total_findings": 46
   },
   "python_runtime_dependency_count": 0,
   "artifact_sha256": {
-    "kefir_routing-0.1.0a3.dev0-py3-none-any.whl": "6e2ce98a0104349902fb8575ae5ac6d50a807d744849e9e4a2d0975ab84b09aa",
-    "kefir_routing-0.1.0a3.dev0.tar.gz": "21c972e50650eaae0f1f55acfad3ad1f43a9cb910affe02fec4b071d108afd66",
+    "kefir_routing-0.1.0rc1-py3-none-any.whl": "39f4a95144fec77e21c32ba3e98878770457200e44b53d8cb503715d3e497aa8",
+    "kefir_routing-0.1.0rc1.tar.gz": "e2094e14e6872a9df905cc10fb04e80e6069d2f65cbb3bb4bbbd465cbbe01c30",
     "python-arm64.tar.gz": "ade4bddbbe48904b26c1ac6fd2f54e68e6a33c90ff8dc3f2d45e441a8a950937"
   },
   "limits": [

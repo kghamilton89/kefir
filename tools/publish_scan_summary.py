@@ -48,7 +48,7 @@ def render(report, directory):
 <g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle"><text x="75" y="14">security scan {short}</text><text x="185" y="14">{result}</text></g></svg>\n''')
     counts=report['bandit']
     lines=[f"# Security scan snapshot — {report['scan_date']}", '',
-           f"**Automated checks: {result}.** Scanned commit: [{short}](https://codeberg.org/KeshaXD/kefir/commit/{report['scanned_commit']}).",'',
+           f"**Automated checks: {result}.** Scanned commit: [{short}](https://github.com/kghamilton89/kefir/commit/{report['scanned_commit']}).",'',
            f"- Bandit: {counts['blocking_findings']} medium/high findings; {counts['total_findings']} total findings.",
            f"- Python runtime dependencies audited: {report['python_runtime_dependency_count']}.",
            '- ClamAV: '+report['clamav_version']+'.','',

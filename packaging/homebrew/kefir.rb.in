@@ -12,7 +12,7 @@ class Kefir < Formula
   depends_on "python@3.14"
 
   def install
-    virtualenv_install_with_resources
+    virtualenv_install_with_resources(system_site_packages: false)
   end
 
   def caveats
@@ -33,9 +33,9 @@ class Kefir < Formula
        "subdomains":true,"autostart":false,"interface":"","sites":[]}
     JSON
     system bin/"kefir", "--config", policy, "add", "example.com"
-    assert_match "example.com", shell_output("#{bin}/kefir --config #{policy} list")
+    assert_equal ["example.com"], JSON.parse(shell_output("#{bin}/kefir --config #{policy} list --json"))["sites"]
     system bin/"kefir", "--config", policy, "remove", "example.com"
-    refute_match "example.com", shell_output("#{bin}/kefir --config #{policy} list")
+    assert_empty JSON.parse(shell_output("#{bin}/kefir --config #{policy} list --json"))["sites"]
     system libexec/"bin/python", "-I", "-c", "import kefir.device_service, kefir.macho"
   end
 end
