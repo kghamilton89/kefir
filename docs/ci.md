@@ -13,14 +13,22 @@ runs on the same branch. They do not publish a release or update Homebrew.
 
 ## View or rerun checks
 
-Open [Actions](https://github.com/kghamilton89/kefir/actions). Select **Tests** or
-**Package and security** to inspect a run, or use **Run workflow** on `main`.
+Open [Actions](https://github.com/kghamilton89/kefir/actions). Select **Tests**,
+**Package and security** or **Network lab** to inspect a run, or use **Run workflow** on `main`.
 No Codeberg approval or self-hosted runner is needed for these checks.
 
 The original `.woodpecker/` configurations are retained for the Codeberg copy;
 they are not executed by GitHub Actions. Codeberg activation is optional.
 
 ## Run the networking tests
+
+The **Network lab** workflow runs on a disposable GitHub-hosted Ubuntu VM after
+relevant changes reach `main`, on version tags, or through **Run workflow**.
+It builds the lab images and runs the full matrix sequentially, with a 30-minute
+job limit. It has no project secrets and does not run automatically on pull
+requests. No rented runner or external VPN server is required.
+
+To run the same checks locally:
 
 ```sh
 python3 tools/network_ci.py
@@ -47,25 +55,11 @@ inspect and remove those before reusing the machine. Do not globally prune an
 unrelated Docker host. `--skip-build` is for local iteration; CI builds normally
 to detect Dockerfile changes while reusing cached layers.
 
-For optional Woodpecker automation, `tools/ci/network.yaml` is an **inactive, manual-only template**.
-Use a dedicated Woodpecker local-backend agent with Python 3.11+, Git, Docker,
-`WOODPECKER_MAX_WORKFLOWS=1` and `role=kefir-network`. Attach it using
-[Codeberg's own-agent instructions](https://docs.codeberg.org/ci/agents/).
-Run the agent as a dedicated non-root account; Docker access still grants control
-of the host. Keep credentials and the agent secret outside the repository.
+The old `tools/ci/network.yaml` remains an inactive Woodpecker template for
+anyone choosing that service. GitHub uses `.github/workflows/network.yml`.
 
-Before copying the template into `.woodpecker/network.yaml`, restrict agent
-access to this repository through server-side controls and require approval of
-untrusted pipelines. Verify those controls with the deployed Woodpecker version.
-Workflow labels and `when` conditions alone are **not** an access boundary: a PR
-can edit them. If the hosted service cannot enforce the restrictions, keep the
-lab manual on a disposable machine or use a private CI instance. See
-[Woodpecker security boundaries](https://woodpecker-ci.org/docs/usage/security-boundaries).
-
-Start with one 2-vCPU/2-GB Linux machine, one job at a time. Allow disk space for
-Docker layers and the Go compiler used to build AmneziaWG. Measure cold-build
-memory before increasing concurrency. Mac acceptance still needs a Mac with a
-configured VPN; keep those guided routing/reboot tests outside public PR CI.
+Mac acceptance still needs a Mac with a configured VPN; keep guided
+routing/reboot tests separate from the hosted Linux lab.
 
 ## Keep the suite fast
 
@@ -74,7 +68,7 @@ with no exact duplicate bodies. Keep the complete suite. `python3
 tools/test_suite.py` buffers passing-test chatter and prints the five slowest
 cases; failures retain their captured output.
 
-The expensive work is image construction and platform acceptance. Cache image
+The expensive work is image construction and platform acceptance. Reuse local image
 layers, use two Python versions rather than every minor version, skip packaging
 for docs-only changes, and run the multi-WireGuard cases once under systemd
 instead of repeating them in another container. Do not replace failure-recovery
@@ -82,7 +76,8 @@ tests with mocks just to reduce runtime.
 
 The first local container run took about 63 seconds for 45 executed network
 scenarios (one additional systemd-only case is skipped in the AmneziaWG job).
-Cold image builds are additional; these timings are not a droplet benchmark.
+Cold image builds are additional. GitHub-hosted VMs currently build from a cold
+cache on each run; these local timings do not predict total hosted job duration.
 
 ## Release gate
 
@@ -96,4 +91,5 @@ A green fast-CI run is not release approval. Before tagging a release:
    install and an upgrade. Users receive it through `brew upgrade kefir`.
 
 Release publishing and tap updates are not automated by these workflows yet.
-The existing security badge is a dated scan snapshot, not live CI status.
+The Tests and Network lab badges show live GitHub Actions status. The security
+badge is a separate dated scan snapshot.

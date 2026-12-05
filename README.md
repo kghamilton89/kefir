@@ -1,5 +1,7 @@
 # Kefir
 
+[![Tests](https://github.com/kghamilton89/kefir/actions/workflows/tests.yml/badge.svg)](https://github.com/kghamilton89/kefir/actions/workflows/tests.yml)
+[![Network lab](https://github.com/kghamilton89/kefir/actions/workflows/network.yml/badge.svg)](https://github.com/kghamilton89/kefir/actions/workflows/network.yml)
 [![Security scan snapshot](docs/security-scan.svg)](docs/security-scan.md)
 
 **Keep your VPN on. Choose which sites go through it.**
