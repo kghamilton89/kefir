@@ -1,4 +1,6 @@
 FROM kefir-lab
+USER 0:0
 RUN apt-get update -qq && apt-get install -y --no-install-recommends systemd systemd-sysv && rm -rf /var/lib/apt/lists/*
+USER 65534:65534
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]

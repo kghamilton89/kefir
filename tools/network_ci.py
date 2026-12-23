@@ -35,7 +35,7 @@ def main():
     ):
         name = 'kefir-ci-' + uuid.uuid4().hex[:12]
         started = time.monotonic()
-        command = ['docker', 'run', '--name', name, '--network', 'none',
+        command = ['docker', 'run', '--name', name, '--network', 'none', '--user', '0:0',
                    '--cap-add', 'NET_ADMIN', '--cap-add', 'SYS_ADMIN',
                    '--security-opt', 'apparmor=unconfined',
                    '--security-opt', 'systempaths=unconfined',
@@ -57,7 +57,7 @@ def main():
                 deadline = time.monotonic() + 60
                 while True:
                     ready = subprocess.run(
-                        ['docker', 'exec', name, 'systemctl', 'is-system-running'],
+                        ['docker', 'exec', '--user', '0:0', name, 'systemctl', 'is-system-running'],
                         check=False, capture_output=True, text=True, timeout=10)
                     if (ready.returncode, ready.stdout.strip()) in ((0, 'running'), (1, 'degraded')):
                         break
@@ -66,7 +66,7 @@ def main():
                     time.sleep(0.5)
                 # Minimal containers can lack optional host services; the actual
                 # Kefir unit's health is checked by the systemd lab itself.
-                run('docker', 'exec', '-e', 'KEFIR_LAB_MULTI=1', name,
+                run('docker', 'exec', '--user', '0:0', '-e', 'KEFIR_LAB_MULTI=1', name,
                     'python3', 'lab/integration.py')
         finally:
             run('docker', 'rm', '-f', name, timeout=30)
