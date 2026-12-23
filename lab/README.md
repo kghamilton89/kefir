@@ -5,9 +5,14 @@ create temporary client, VPN-server, and LAN network namespaces inside a contain
 They generate temporary keys and use synthetic DNS records. They do not connect to
 your VPN server or change the host's network configuration.
 
+The images default to UID and GID 65534. The integration commands explicitly
+select container root with `--user 0:0` because Kefir checks for UID 0 and the
+tests manage network namespaces. For inspection, omit the override and extra
+capabilities, for example `docker run --rm --network none kefir-lab id`.
+
 ```sh
 docker build -f lab/Dockerfile -t kefir-lab .
-docker run --rm --network none \
+docker run --rm --network none --user 0:0 \
   --cap-add NET_ADMIN --cap-add SYS_ADMIN \
   --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
   -v "$PWD:/work:ro" kefir-lab
@@ -17,7 +22,7 @@ For the userspace AmneziaWG implementation:
 
 ```sh
 docker build -f lab/Dockerfile.awg -t kefir-lab-awg .
-docker run --rm --network none --device /dev/net/tun \
+docker run --rm --network none --user 0:0 --device /dev/net/tun \
   --cap-add NET_ADMIN --cap-add SYS_ADMIN \
   --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
   -v "$PWD:/work:ro" kefir-lab-awg
@@ -55,13 +60,13 @@ After building `kefir-lab`, build `lab/Dockerfile.systemd` as
 or host cgroup mounts:
 
 ```sh
-docker run -d --name kefir-systemd-lab --network none \
+docker run -d --name kefir-systemd-lab --network none --user 0:0 \
   --cap-add NET_ADMIN --cap-add SYS_ADMIN --cgroupns private \
   --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
   --tmpfs /run --tmpfs /run/lock -v "$PWD:/work:ro" \
   kefir-lab-systemd /bin/sh -c \
   'mount -o remount,rw /sys/fs/cgroup && exec /sbin/init'
-docker exec -e KEFIR_LAB_MULTI=1 kefir-systemd-lab python3 lab/integration.py
+docker exec --user 0:0 -e KEFIR_LAB_MULTI=1 kefir-systemd-lab python3 lab/integration.py
 docker rm -f kefir-systemd-lab
 ```
 
